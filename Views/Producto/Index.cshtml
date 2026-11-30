@@ -1,0 +1,195 @@
+﻿@model List<CompuAccesorios.Models.Dtos.ProductoDto>
+@using CompuAccesorios.Models.Dtos
+@{
+    ViewData["Title"] = "Catálogo de Productos";
+    var categorias = ViewBag.Categorias as List<CategoriaDto> ?? new List<CategoriaDto>();
+    var marcas = ViewBag.Marcas as List<MarcaDto> ?? new List<MarcaDto>();
+    var stockMap = ViewBag.StockDisponible as Dictionary<long, long> ?? new Dictionary<long, long>();
+
+    var sinImagen = "data:image/svg+xml;utf8,%3Csvg xmlns='http://w3.org' width='600' height='400' viewBox='0 0 600 400'%3E%3Crect fill='%23e2e8f0' width='600' height='400'/%3E%3Ctext fill='%2364748b' font-family='sans-serif' font-size='28' font-weight='bold' x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle'%3ESin Imagen%3C/text%3E%3C/svg%3E";
+}
+
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h2 class="text-2xl font-bold text-slate-800">Catálogo de Productos</h2>
+        
+        <div class="flex flex-wrap gap-3">
+            <input type="text"
+                   id="filtro-busqueda"
+                   placeholder="Buscar accesorio o SKU..."
+                   oninput="filtrarProductos()"
+                   class="border border-slate-300 rounded-lg px-3 py-2 bg-white text-sm w-full sm:w-56 focus:outline-none focus:border-blue-500" />
+
+            <select id="filtro-categoria"
+                    onchange="filtrarProductos()"
+                    class="border border-slate-300 rounded-lg px-3 py-2 bg-white text-sm">
+                <option value="">Todas las categorías</option>
+                @foreach (var cat in categorias)
+                {
+                    <option value="@cat.Id">@cat.Nombre</option>
+                }
+            </select>
+
+            <select id="filtro-marca"
+                    onchange="filtrarProductos()"
+                    class="border border-slate-300 rounded-lg px-3 py-2 bg-white text-sm">
+                <option value="">Todas las marcas</option>
+                @foreach (var marca in marcas)
+                {
+                    <option value="@marca.Id">@marca.Nombre</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <!-- Mensaje cuando no hay coincidencias -->
+    <p id="mensaje-vacio" class="@(Model.Count == 0 ? "" : "hidden") text-slate-500 text-center py-8">
+        No hay productos disponibles con estos filtros.
+    </p>
+
+    <!-- Grid de tarjetas -->
+    <div id="grid-productos" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+        @foreach (var producto in Model)
+        {
+            long prodId = producto.Id ?? 0;
+            bool tieneStock = stockMap.ContainsKey(prodId);
+            long disponible = tieneStock ? stockMap[prodId] : 0;
+            bool sinStock = tieneStock && disponible <= 0;
+
+            var urlImagen = !string.IsNullOrWhiteSpace(producto.Imagen) && producto.Imagen != "general"
+                ? producto.Imagen
+                : sinImagen;
+
+            <div class="producto-card bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col justify-between"
+                 data-nombre="@producto.Nombre.ToLower()"
+                 data-sku="@producto.Sku.ToLower()"
+                 data-descripcion="@(producto.Descripcion?.ToLower() ?? "")"
+                 data-categoria="@producto.Categoria?.Id"
+                 data-marca="@producto.Marca?.Id">
+                <div>
+                    <img src="@urlImagen"
+                         alt="@producto.Nombre"
+                         onerror="this.onerror=null; this.src='@sinImagen';"
+                         class="w-full h-44 object-cover bg-slate-100" />
+
+                    <div class="p-4 space-y-2">
+                        <div class="flex items-center justify-between text-xs text-slate-500">
+                            <span>@producto.Marca?.Nombre • @producto.Categoria?.Nombre</span>
+                            <span class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">@producto.Sku</span>
+                        </div>
+
+                        <h3 class="font-semibold text-slate-800 line-clamp-2">@producto.Nombre</h3>
+
+                        @if (!string.IsNullOrWhiteSpace(producto.Descripcion))
+                        {
+                            <p class="text-xs text-slate-500 line-clamp-2">@producto.Descripcion</p>
+                        }
+
+                        <p class="text-xl font-bold text-blue-600">
+                            S/ @producto.Precio.ToString("N2")
+                        </p>
+
+                        @if (tieneStock)
+                        {
+                            <p class="text-sm font-medium @(sinStock ? "text-red-600" : "text-emerald-600")">
+                                @(sinStock ? "Agotado (0 disponibles)" : $"Stock disponible: {disponible}")
+                            </p>
+                        }
+                    </div>
+                </div>
+
+                <div class="p-4 pt-0">
+                    <button type="button"
+                            disabled="@sinStock"
+                            onclick="agregarAlCarrito(@prodId, '@producto.Nombre.Replace("'", "\\'")', '@producto.Sku', @producto.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture), '@urlImagen.Replace("'", "\\'")', @disponible)"
+                            class="w-full py-2 px-4 rounded-lg font-medium transition @(sinStock ? "bg-slate-200 text-slate-400 cursor-not-allowed" : "bg-blue-600 hover:bg-blue-700 text-white cursor-pointer")">
+                        @(sinStock ? "Sin stock" : "Agregar al Carrito")
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Toast de confirmación -->
+    <div id="toast-carrito" class="hidden fixed bottom-5 right-5 z-50 flex items-center gap-3 bg-emerald-600 text-white px-5 py-3.5 rounded-xl shadow-lg">
+        <span class="font-bold">✓</span>
+        <span id="toast-texto" class="text-sm font-medium"></span>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function filtrarProductos() {
+            const texto = document.getElementById('filtro-busqueda').value.toLowerCase().trim();
+            const categoria = document.getElementById('filtro-categoria').value;
+            const marca = document.getElementById('filtro-marca').value;
+
+            const tarjetas = document.querySelectorAll('.producto-card');
+            let visibles = 0;
+
+            tarjetas.forEach(card => {
+                const nombre = card.dataset.nombre || '';
+                const sku = card.dataset.sku || '';
+                const desc = card.dataset.descripcion || '';
+                const catId = card.dataset.categoria || '';
+                const marcaId = card.dataset.marca || '';
+
+                const coincideTexto = !texto || nombre.includes(texto) || sku.includes(texto) || desc.includes(texto);
+                const coincideCat = !categoria || catId === categoria;
+                const coincideMarca = !marca || marcaId === marca;
+
+                if (coincideTexto && coincideCat && coincideMarca) {
+                    card.classList.remove('hidden');
+                    visibles++;
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+
+            const msgVacio = document.getElementById('mensaje-vacio');
+            if (visibles === 0) {
+                msgVacio.classList.remove('hidden');
+            } else {
+                msgVacio.classList.add('hidden');
+            }
+        }
+
+        let toastTimer = null;
+        function agregarAlCarrito(id, nombre, sku, precio, imagen, stockDisponible) {
+            let carrito = [];
+            try {
+                carrito = JSON.parse(localStorage.getItem('carrito_compu') || '[]');
+            } catch {
+                carrito = [];
+            }
+
+            const existente = carrito.find(item => item.producto.id === id);
+            if (existente) {
+                if (stockDisponible > 0 && existente.cantidad + 1 > stockDisponible) {
+                    alert(`Solo hay ${stockDisponible} unidades disponibles de "${nombre}".`);
+                    return;
+                }
+                existente.cantidad += 1;
+            } else {
+                carrito.push({
+                    producto: { id, nombre, sku, precio, imagen },
+                    cantidad: 1,
+                    precio: precio,
+                    stockDisponible: stockDisponible
+                });
+            }
+
+            localStorage.setItem('carrito_compu', JSON.stringify(carrito));
+            window.dispatchEvent(new Event('carritoActualizado'));
+
+            const toast = document.getElementById('toast-carrito');
+            document.getElementById('toast-texto').textContent = `"${nombre}" se agregó al carrito`;
+            toast.classList.remove('hidden');
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2500);
+        }
+    </script>
+}

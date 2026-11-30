@@ -1,0 +1,343 @@
+﻿@using CompuAccesorios.Models.Dtos
+@{
+    ViewData["Title"] = "Punto de Venta (Mostrador)";
+    var productos = ViewBag.Productos as List<ProductoDto> ?? new List<ProductoDto>();
+    var stockMap = ViewBag.StockDisponible as Dictionary<long, long> ?? new Dictionary<long, long>();
+    int? vendedorId = ViewBag.VendedorId;
+}
+
+<div class="space-y-6">
+    <div>
+        <h2 class="text-2xl font-bold text-slate-800">
+            Punto de Venta (Mostrador)
+        </h2>
+        <p class="text-sm text-slate-500">
+            Venta directa rápida sin cuenta de cliente
+        </p>
+    </div>
+
+    <!-- Alerta de Éxito -->
+    <div id="alerta-exito" class="hidden bg-emerald-100 border border-emerald-300 text-emerald-800 p-4 rounded-lg font-medium"></div>
+
+    <!-- Alerta de Error / Stock -->
+    <div id="alerta-error" class="hidden flex items-center justify-between p-4 rounded-lg shadow-sm border border-l-4 bg-red-100 border-red-300 border-l-red-500 text-red-700">
+        <div id="alerta-error-texto"></div>
+        <button type="button" onclick="ocultarError()" class="font-bold px-2 cursor-pointer opacity-75 hover:opacity-100">
+            ✕
+        </button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Columna Izquierda: Catálogo rápido -->
+        <div class="lg:col-span-7 bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+            <input type="text"
+                   id="busqueda-mostrador"
+                   placeholder="Buscar producto por nombre o SKU..."
+                   oninput="filtrarProductosMostrador()"
+                   class="w-full border border-slate-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500" />
+
+            <div id="grid-productos-mostrador" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[500px] overflow-y-auto pr-1">
+                @foreach (var prod in productos)
+                {
+                    long prodId = prod.Id ?? 0;
+                    bool tieneStock = stockMap.ContainsKey(prodId);
+                    long stockDisp = tieneStock ? stockMap[prodId] : 0;
+                    bool agotado = tieneStock && stockDisp <= 0;
+
+                    <button type="button"
+                            id="card-prod-@prodId"
+                            disabled="@agotado"
+                            data-id="@prodId"
+                            data-nombre="@prod.Nombre"
+                            data-nombre-lower="@prod.Nombre.ToLower()"
+                            data-sku="@prod.Sku.ToLower()"
+                            data-precio="@prod.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                            data-stock="@stockDisp"
+                            onclick="agregarAlTicket(@prodId)"
+                            class="prod-mostrador-btn text-left p-3.5 rounded-lg border transition flex flex-col justify-between @(agotado ? "bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed" : "bg-white border-slate-200 hover:border-blue-500 hover:bg-blue-50/40 cursor-pointer")">
+                        <div>
+                            <div class="flex justify-between items-center text-xs text-slate-400 mb-1">
+                                <span class="font-mono">@prod.Sku</span>
+                                @if (tieneStock)
+                                {
+                                    <span id="disp-prod-@prodId" class="@(agotado ? "text-red-500 font-semibold" : "text-emerald-600")">
+                                        Disp: @stockDisp
+                                    </span>
+                                }
+                            </div>
+                            <p class="font-semibold text-slate-800 text-sm line-clamp-2">
+                                @prod.Nombre
+                            </p>
+                        </div>
+                        <p class="text-blue-600 font-bold mt-2">
+                            S/ @prod.Precio.ToString("N2")
+                        </p>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <!-- Columna Derecha: Detalle de Venta y Cobro -->
+        <div class="lg:col-span-5 bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between space-y-4">
+            <div class="space-y-3">
+                <h3 class="font-bold text-slate-800 border-b pb-2">
+                    Detalle de Venta
+                </h3>
+
+                <p id="ticket-vacio" class="text-sm text-slate-400 text-center py-12">
+                    Haz clic en los productos de la izquierda para agregarlos a la venta.
+                </p>
+
+                <div id="lista-ticket" class="hidden space-y-2 max-h-[300px] overflow-y-auto"></div>
+            </div>
+
+            <div class="border-t pt-4 space-y-3">
+                <div class="flex justify-between items-center text-lg font-bold text-slate-800">
+                    <span>Total a Cobrar:</span>
+                    <span id="total-venta" class="text-2xl text-blue-600">S/ 0.00</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 items-center bg-slate-50 p-3 rounded-lg">
+                    <div>
+                        <label for="monto-recibido" class="block text-xs text-slate-500 mb-1">
+                            Efectivo Recibido (S/)
+                        </label>
+                        <input type="number"
+                               id="monto-recibido"
+                               min="0"
+                               step="0.10"
+                               placeholder="0.00"
+                               oninput="calcularVuelto()"
+                               class="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm bg-white" />
+                    </div>
+                    <div class="text-right">
+                        <span class="block text-xs text-slate-500">Vuelto</span>
+                        <span id="vuelto-venta" class="text-lg font-bold text-slate-400">
+                            S/ 0.00
+                        </span>
+                    </div>
+                </div>
+
+                <button type="button"
+                        id="btn-finalizar-venta"
+                        disabled
+                        onclick="finalizarVenta()"
+                        class="w-full py-3 rounded-lg font-bold text-white transition bg-slate-300 cursor-not-allowed">
+                    Cobrar y Finalizar Venta
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script>
+        const vendedorIdActual = @(vendedorId.HasValue ? vendedorId.Value.ToString() : "null");
+        const urlRegistrarVenta = '@Url.Action("Mostrador", "Venta")';
+
+        let ticket = [];
+        let procesando = false;
+
+        function mostrarError(mensaje) {
+            const box = document.getElementById('alerta-error');
+            const texto = document.getElementById('alerta-error-texto');
+
+            if (mensaje.toLowerCase().includes('stock')) {
+                box.className = 'flex items-center justify-between p-4 rounded-lg shadow-sm border border-l-4 bg-amber-50 border-amber-300 border-l-amber-500 text-amber-900';
+                const limpio = mensaje.replace('Stock insuficiente para venta en mostrador de: ', '');
+                texto.innerHTML = `<span class="font-bold mr-1.5">Stock insuficiente:</span><span>${limpio}</span>`;
+            } else {
+                box.className = 'flex items-center justify-between p-4 rounded-lg shadow-sm border border-l-4 bg-red-100 border-red-300 border-l-red-500 text-red-700';
+                texto.textContent = mensaje;
+            }
+            box.classList.remove('hidden');
+        }
+
+        function ocultarError() {
+            document.getElementById('alerta-error').classList.add('hidden');
+        }
+
+        function filtrarProductosMostrador() {
+            const q = document.getElementById('busqueda-mostrador').value.toLowerCase().trim();
+            document.querySelectorAll('.prod-mostrador-btn').forEach(btn => {
+                const nombre = btn.dataset.nombreLower || '';
+                const sku = btn.dataset.sku || '';
+                btn.classList.toggle('hidden', q && !nombre.includes(q) && !sku.includes(q));
+            });
+        }
+
+        function agregarAlTicket(prodId) {
+            ocultarError();
+            document.getElementById('alerta-exito').classList.add('hidden');
+
+            const btn = document.getElementById(`card-prod-${prodId}`);
+            const nombre = btn.dataset.nombre;
+            const precio = parseFloat(btn.dataset.precio);
+            const stockDisp = parseInt(btn.dataset.stock);
+
+            const existente = ticket.find(i => i.producto.id === prodId);
+            const cantidadActual = existente ? existente.cantidad : 0;
+
+            if (cantidadActual + 1 > stockDisp) {
+                mostrarError(`Stock insuficiente para "${nombre}". Disponible: ${stockDisp}`);
+                return;
+            }
+
+            if (existente) {
+                existente.cantidad += 1;
+            } else {
+                ticket.push({ producto: { id: prodId, nombre }, cantidad: 1, precio, stockDisp });
+            }
+            renderizarTicket();
+        }
+
+        function cambiarCantidad(prodId, valor) {
+            ocultarError();
+            const nuevaCantidad = Math.max(1, parseInt(valor) || 1);
+            const item = ticket.find(i => i.producto.id === prodId);
+            if (!item) return;
+
+            if (nuevaCantidad > item.stockDisp) {
+                mostrarError(`Stock insuficiente para "${item.producto.nombre}". Disponible: ${item.stockDisp}`);
+                renderizarTicket();
+                return;
+            }
+            item.cantidad = nuevaCantidad;
+            renderizarTicket();
+        }
+
+        function quitarDelTicket(prodId) {
+            ticket = ticket.filter(i => i.producto.id !== prodId);
+            renderizarTicket();
+        }
+
+        function obtenerTotalVenta() {
+            return ticket.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
+        }
+
+        function calcularVuelto() {
+            const total = obtenerTotalVenta();
+            const recibido = parseFloat(document.getElementById('monto-recibido').value) || 0;
+            const vuelto = recibido - total;
+            const vueltoEl = document.getElementById('vuelto-venta');
+
+            if (vuelto >= 0 && recibido > 0) {
+                vueltoEl.textContent = `S/ ${vuelto.toFixed(2)}`;
+                vueltoEl.className = 'text-lg font-bold text-emerald-600';
+            } else {
+                vueltoEl.textContent = 'S/ 0.00';
+                vueltoEl.className = 'text-lg font-bold text-slate-400';
+            }
+        }
+
+        function renderizarTicket() {
+            const vacioEl = document.getElementById('ticket-vacio');
+            const listaEl = document.getElementById('lista-ticket');
+            const totalEl = document.getElementById('total-venta');
+            const btnFinalizar = document.getElementById('btn-finalizar-venta');
+
+            if (ticket.length === 0) {
+                vacioEl.classList.remove('hidden');
+                listaEl.classList.add('hidden');
+                totalEl.textContent = 'S/ 0.00';
+                btnFinalizar.disabled = true;
+                btnFinalizar.className = 'w-full py-3 rounded-lg font-bold text-white transition bg-slate-300 cursor-not-allowed';
+                calcularVuelto();
+                return;
+            }
+
+            vacioEl.classList.add('hidden');
+            listaEl.classList.remove('hidden');
+            listaEl.innerHTML = '';
+
+            ticket.forEach(item => {
+                const subtotal = item.precio * item.cantidad;
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-100';
+                row.innerHTML = `
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium text-slate-800 truncate">${item.producto.nombre}</p>
+                                <p class="text-xs text-slate-500">S/ ${item.precio.toFixed(2)} c/u</p>
+                            </div>
+                            <input type="number" min="1" value="${item.cantidad}"
+                                   onchange="cambiarCantidad(${item.producto.id}, this.value)"
+                                   class="w-16 border border-slate-300 rounded px-2 py-1 text-center text-sm bg-white" />
+                            <div class="text-right w-20">
+                                <p class="text-sm font-semibold text-slate-800">S/ ${subtotal.toFixed(2)}</p>
+                            </div>
+                            <button type="button" onclick="quitarDelTicket(${item.producto.id})"
+                                    class="text-red-500 hover:text-red-700 px-1.5 font-bold cursor-pointer" title="Quitar">×</button>
+                        `;
+                listaEl.appendChild(row);
+            });
+
+            totalEl.textContent = `S/ ${obtenerTotalVenta().toFixed(2)}`;
+            btnFinalizar.disabled = false;
+            btnFinalizar.className = 'w-full py-3 rounded-lg font-bold text-white transition bg-emerald-600 hover:bg-emerald-700 cursor-pointer';
+            calcularVuelto();
+        }
+
+        async function finalizarVenta() {
+            if (ticket.length === 0 || procesando) return;
+            if (!vendedorIdActual) {
+                mostrarError('Debes iniciar sesión como vendedor para registrar la venta.');
+                return;
+            }
+
+            const btn = document.getElementById('btn-finalizar-venta');
+            const alertaExito = document.getElementById('alerta-exito');
+
+            procesando = true;
+            ocultarError();
+            alertaExito.classList.add('hidden');
+            btn.disabled = true;
+            btn.textContent = 'Procesando Venta...';
+            btn.className = 'w-full py-3 rounded-lg font-bold text-white transition bg-slate-300 cursor-not-allowed';
+
+            const payload = {
+                vendedorId: vendedorIdActual,
+                items: ticket.map(i => ({ producto: { id: i.producto.id }, cantidad: i.cantidad, precio: i.precio }))
+            };
+
+            try {
+                const resp = await fetch(urlRegistrarVenta, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await resp.json();
+                if (!resp.ok) throw new Error(data.mensaje || 'Error al procesar venta');
+
+                ticket.forEach(item => {
+                    const cardBtn = document.getElementById(`card-prod-${item.producto.id}`);
+                    const dispBadge = document.getElementById(`disp-prod-${item.producto.id}`);
+                    if (cardBtn) {
+                        const nuevoStock = Math.max(0, parseInt(cardBtn.dataset.stock) - item.cantidad);
+                        cardBtn.dataset.stock = nuevoStock;
+                        if (dispBadge) {
+                            dispBadge.textContent = `Disp: ${nuevoStock}`;
+                            if (nuevoStock <= 0) {
+                                dispBadge.className = 'text-red-500 font-semibold';
+                                cardBtn.disabled = true;
+                                cardBtn.className = 'prod-mostrador-btn text-left p-3.5 rounded-lg border transition flex flex-col justify-between bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed';
+                            }
+                        }
+                    }
+                });
+
+                ticket = [];
+                document.getElementById('monto-recibido').value = '';
+                renderizarTicket();
+                alertaExito.textContent = data.mensaje;
+                alertaExito.classList.remove('hidden');
+            } catch (err) {
+                mostrarError(err.message || 'No hay conexión con el servidor. No se pudo cobrar la venta.');
+                btn.disabled = false;
+                btn.className = 'w-full py-3 rounded-lg font-bold text-white transition bg-emerald-600 hover:bg-emerald-700 cursor-pointer';
+            } finally {
+                procesando = false;
+                btn.textContent = 'Cobrar y Finalizar Venta';
+            }
+        }
+    </script>
+}

@@ -1,0 +1,169 @@
+﻿@using Microsoft.AspNetCore.Http
+@{
+    var usuarioId = Context.Session.GetInt32("UsuarioId");
+    var usuarioNombre = Context.Session.GetString("UsuarioNombre");
+    var rol = Context.Session.GetString("UsuarioRol")?.ToUpper();
+
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+
+    string ClaseEnlace(string controller, string action)
+    {
+        bool activo = string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase) &&
+                      string.Equals(currentAction, action, StringComparison.OrdinalIgnoreCase);
+
+        return activo
+            ? "px-3 py-1.5 rounded-lg text-sm font-medium transition bg-slate-800 text-blue-400 ring-1 ring-slate-700 inline-flex items-center gap-1.5"
+            : "px-3 py-1.5 rounded-lg text-sm font-medium transition text-slate-300 hover:bg-slate-800 hover:text-white inline-flex items-center gap-1.5";
+    }
+}
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - CompuAccesorios</title>
+    <!-- Tailwind CSS v4 CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+    
+    <nav class="bg-slate-900 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+        @{
+            var logoController = rol == "VENDEDOR" ? "Venta" : "Producto";
+            var logoAction = rol == "ADMINISTRADOR" ? "Todos" : (rol == "VENDEDOR" ? "Mostrador" : "Index");
+        }
+
+        <a asp-controller="@logoController" asp-action="@logoAction" class="@ClaseEnlace(logoController, logoAction) font-bold text-base">
+            CompuAccesorios
+        </a>
+
+        <div class="flex flex-wrap items-center gap-5 text-sm">
+            <!-- Opciones públicas / Cliente -->
+            @if (string.IsNullOrEmpty(rol) || rol == "CLIENTE")
+            {
+                <a asp-controller="Producto" asp-action="Index" class="@ClaseEnlace("Producto", "Index")">
+                    Catálogo
+                </a>
+                <a asp-controller="Pedido" asp-action="Carrito" class="@ClaseEnlace("Pedido", "Carrito")">
+                    <span>Carrito</span>
+                    <span id="badge-carrito" class="hidden bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                </a>
+
+                @if (rol == "CLIENTE")
+                {
+                    <a asp-controller="Pedido" asp-action="MisPedidos" class="@ClaseEnlace("Pedido", "MisPedidos")">
+                        <span>Mi Pedido</span>
+                        <span id="badge-mis-pedidos" class="hidden bg-amber-500 text-slate-950 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                    </a>
+                }
+            }
+
+            <!-- Opciones de Vendedor (y Administrador) -->
+            @if (rol == "VENDEDOR" || rol == "ADMINISTRADOR")
+            {
+                <a asp-controller="Venta" asp-action="Mostrador" class="@ClaseEnlace("Venta", "Mostrador")">
+                    Mostrador
+                </a>
+                <a asp-controller="Pedido" asp-action="Index" class="@ClaseEnlace("Pedido", "Index")">
+                    <span>Gestión Pedido</span>
+                    <span id="badge-pedidos-pendientes" class="hidden bg-amber-500 text-slate-950 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                </a>
+            }
+
+            <!-- Opciones exclusivas de Administrador -->
+            @if (rol == "ADMINISTRADOR")
+            {
+                <a asp-controller="Inventario" asp-action="Index" class="@ClaseEnlace("Inventario", "Index")">
+                    Inventario
+                </a>
+                <a asp-controller="Producto" asp-action="Todos" class="@ClaseEnlace("Producto", "Todos")">
+                    Producto
+                </a>
+                <a asp-controller="Categoria" asp-action="Index" class="@ClaseEnlace("Categoria", "Index")">
+                    Categoría / Marca
+                </a>
+                <a asp-controller="Venta" asp-action="Reporte" class="@ClaseEnlace("Venta", "Reporte")">
+                    Reporte Venta
+                </a>
+                <a asp-controller="Usuario" asp-action="Index" class="@ClaseEnlace("Usuario", "Index")">
+                    Usuario
+                </a>
+                <a asp-controller="Rol" asp-action="Index" class="@ClaseEnlace("Rol", "Index")">
+                    Rol
+                </a>
+            }
+
+            <!-- Estado de Sesión -->
+            @if (usuarioId != null)
+            {
+                <div class="flex items-center gap-3 pl-4 border-l border-slate-700">
+                    <span class="text-xs text-slate-300">
+                        Hola, <strong>@usuarioNombre</strong> (@rol)
+                    </span>
+                    <a asp-controller="Usuario" asp-action="Logout"
+                       class="bg-red-600 hover:bg-red-700 px-3 py-1 rounded text-xs font-semibold transition">
+                        Salir
+                    </a>
+                </div>
+            }
+            else
+            {
+                <div class="flex items-center gap-3 pl-4 border-l border-slate-700">
+                    <a asp-controller="Usuario" asp-action="Login" class="@ClaseEnlace("Usuario", "Login")">
+                        Login
+                    </a>
+                    <a asp-controller="Usuario" asp-action="Registro" class="@ClaseEnlace("Usuario", "Registro")">
+                        Registro
+                    </a>
+                </div>
+            }
+        </div>
+    </nav>
+
+    <!-- Alertas globales con TempData (Éxito / Error) -->
+    <div class="max-w-6xl mx-auto px-6 pt-4">
+        @if (TempData["Exito"] != null)
+        {
+            <div class="bg-emerald-50 border border-emerald-300 text-emerald-800 px-4 py-3 rounded-lg text-sm mb-4">
+                @TempData["Exito"]
+            </div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="bg-red-50 border border-red-300 text-red-800 px-4 py-3 rounded-lg text-sm mb-4">
+                @TempData["Error"]
+            </div>
+        }
+    </div>
+
+    <!-- Área donde cambian las páginas -->
+    <main class="p-6 max-w-6xl mx-auto">
+        @RenderBody()
+    </main>
+
+    <!-- Sincronización del contador de Carrito desde localStorage -->
+    <script>
+            function actualizarContadorCarrito() {
+                const badge = document.getElementById('badge-carrito');
+                if (!badge) return;
+                try {
+                    const carrito = JSON.parse(localStorage.getItem('carrito_compu') || '[]');
+                    if (carrito.length > 0) {
+                        badge.textContent = carrito.length;
+                        badge.classList.remove('hidden');
+                    } else {
+                        badge.classList.add('hidden');
+                    }
+                } catch {
+                    badge.classList.add('hidden');
+                }
+            }
+            document.addEventListener('DOMContentLoaded', actualizarContadorCarrito);
+            window.addEventListener('carritoActualizado', actualizarContadorCarrito);
+    </script>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

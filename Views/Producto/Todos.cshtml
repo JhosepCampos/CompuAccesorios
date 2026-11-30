@@ -1,0 +1,250 @@
+﻿@model List<CompuAccesorios.Models.Dtos.ProductoDto>
+@using CompuAccesorios.Models.Dtos
+@{
+    ViewData["Title"] = "Mantenimiento de Productos";
+    var categorias = ViewBag.Categorias as List<CategoriaDto> ?? new List<CategoriaDto>();
+    var marcas = ViewBag.Marcas as List<MarcaDto> ?? new List<MarcaDto>();
+}
+
+<div class="space-y-6">
+    <!-- Encabezado y Buscador -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-2xl font-bold text-slate-800">
+                Mantenimiento de Productos
+            </h2>
+            <p class="text-sm text-slate-500">
+                Catálogo completo (activos e inactivos) y desactivación lógica
+            </p>
+        </div>
+
+        <div class="flex flex-wrap gap-3">
+            <input type="text"
+                   id="busqueda-prod-admin"
+                   placeholder="Buscar por nombre o SKU..."
+                   oninput="filtrarProductosAdmin()"
+                   class="border border-slate-300 rounded-lg px-4 py-2 text-sm bg-white w-56 focus:outline-none focus:border-blue-500" />
+
+            <button type="button"
+                    onclick="abrirModalNuevo()"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer transition">
+                + Nuevo Producto
+            </button>
+        </div>
+    </div>
+
+    <!-- Tabla de Productos -->
+    <div class="overflow-x-auto bg-white rounded-xl shadow-sm border border-slate-200">
+        <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-800 text-white text-sm">
+                <tr>
+                    <th class="p-4">SKU</th>
+                    <th class="p-4">Producto</th>
+                    <th class="p-4">Categoría / Marca</th>
+                    <th class="p-4 text-right">Precio</th>
+                    <th class="p-4 text-center">Estado</th>
+                    <th class="p-4 text-center">Acciones</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 text-sm">
+                @foreach (var prod in Model)
+                {
+                    long id = prod.Id ?? 0;
+                    <tr class="prod-admin-row @(prod.Activo ? "hover:bg-slate-50" : "bg-slate-100/70 opacity-75")"
+                        data-nombre="@prod.Nombre.ToLower()"
+                        data-sku="@prod.Sku.ToLower()">
+                        <td class="p-4 font-mono text-xs text-slate-500">@prod.Sku</td>
+                        <td class="p-4">
+                            <p class="font-semibold text-slate-800">@prod.Nombre</p>
+                            @if (!string.IsNullOrWhiteSpace(prod.Descripcion))
+                            {
+                                <p class="text-xs text-slate-400 line-clamp-1">@prod.Descripcion</p>
+                            }
+                        </td>
+                        <td class="p-4 text-xs text-slate-600">
+                            <p>@prod.Categoria?.Nombre</p>
+                            <p class="text-slate-400">@prod.Marca?.Nombre</p>
+                        </td>
+                        <td class="p-4 text-right font-bold text-slate-800">
+                            S/ @prod.Precio.ToString("N2")
+                        </td>
+                        <td class="p-4 text-center">
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold @(prod.Activo ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700")">
+                                @(prod.Activo ? "Activo" : "Inactivo")
+                            </span>
+                        </td>
+                        <td class="p-4 text-center space-x-2">
+                            <button type="button"
+                                    onclick="abrirModalEditar(@id, '@prod.Sku.Replace("'", "\\'")', '@prod.Nombre.Replace("'", "\\'")', '@((prod.Descripcion ?? "").Replace("'", "\\'").Replace("\r", "").Replace("\n", " "))', @(prod.Categoria?.Id ?? 0), @(prod.Marca?.Id ?? 0), '@prod.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture)', @prod.StockMinimo, '@((prod.Imagen ?? "general").Replace("'", "\\'"))', @(prod.Activo ? "true" : "false"))"
+                                    class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-semibold cursor-pointer">
+                                Editar
+                            </button>
+
+                            @if (prod.Activo)
+                            {
+                                <form asp-action="Desactivar" asp-route-id="@id" method="post" class="inline"
+                                      onsubmit="return confirm('¿Desactivar el producto &quot;@prod.Nombre&quot; (@prod.Sku)? Ya no aparecerá en el catálogo público.');">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit"
+                                            class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-semibold cursor-pointer">
+                                        Desactivar
+                                    </button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <!-- Modal Crear / Editar Producto -->
+    <div id="modal-producto" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b pb-3">
+                <h3 id="modal-prod-titulo" class="text-lg font-bold text-slate-800">
+                    Nuevo Producto
+                </h3>
+                <button type="button" onclick="cerrarModalProducto()"
+                        class="text-slate-400 hover:text-slate-600 font-bold text-xl cursor-pointer">×</button>
+            </div>
+
+            <form asp-action="Guardar" method="post" class="space-y-3"
+                  onsubmit="const b = this.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Guardando...'; b.className = 'px-4 py-2 text-sm font-semibold text-white rounded-lg bg-slate-400 cursor-not-allowed';">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="prod-id" value="" />
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">SKU *</label>
+                        <input type="text" name="sku" id="prod-sku" required placeholder="Ej. MOU-001"
+                               class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Precio (S/) *</label>
+                        <input type="number" name="precio" id="prod-precio" step="0.01" min="0.01" required
+                               class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre del Producto *</label>
+                    <input type="text" name="nombre" id="prod-nombre" required
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Descripción</label>
+                    <textarea name="descripcion" id="prod-descripcion" rows="2"
+                              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Categoría *</label>
+                        <select name="categoriaId" id="prod-categoria" required
+                                class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                            <option value="">Seleccione...</option>
+                            @foreach (var c in categorias)
+                            {
+                                <option value="@c.Id">@c.Nombre</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Marca *</label>
+                        <select name="marcaId" id="prod-marca" required
+                                class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                            <option value="">Seleccione...</option>
+                            @foreach (var m in marcas)
+                            {
+                                <option value="@m.Id">@m.Nombre</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Stock Mínimo</label>
+                        <input type="number" name="stockMinimo" id="prod-stockmin" min="0" value="3"
+                               class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">URL Imagen</label>
+                        <input type="text" name="imagen" id="prod-imagen" value="general"
+                               class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                    </div>
+                </div>
+
+                <div id="bloque-check-activo" class="hidden flex items-center gap-2 pt-1">
+                    <input id="checkActivo" name="activo" type="checkbox" value="true" checked class="w-4 h-4" />
+                    <label for="checkActivo" class="text-xs font-medium text-slate-700">
+                        Producto Activo (visible en catálogo público)
+                    </label>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-3 border-t">
+                    <button type="button" onclick="cerrarModalProducto()"
+                            class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 text-sm font-semibold text-white rounded-lg cursor-pointer bg-blue-600 hover:bg-blue-700">
+                        Guardar Producto
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const defaultCatId = '@(categorias.FirstOrDefault()?.Id.ToString() ?? "")';
+        const defaultMarcaId = '@(marcas.FirstOrDefault()?.Id.ToString() ?? "")';
+
+        function abrirModalNuevo() {
+            document.getElementById('modal-prod-titulo').textContent = 'Nuevo Producto';
+            document.getElementById('prod-id').value = '';
+            document.getElementById('prod-sku').value = '';
+            document.getElementById('prod-nombre').value = '';
+            document.getElementById('prod-descripcion').value = '';
+            document.getElementById('prod-categoria').value = defaultCatId;
+            document.getElementById('prod-marca').value = defaultMarcaId;
+            document.getElementById('prod-precio').value = '';
+            document.getElementById('prod-stockmin').value = 3;
+            document.getElementById('prod-imagen').value = 'general';
+            document.getElementById('bloque-check-activo').classList.add('hidden');
+            document.getElementById('checkActivo').checked = true;
+            document.getElementById('modal-producto').classList.remove('hidden');
+        }
+
+        function abrirModalEditar(id, sku, nombre, descripcion, catId, marcaId, precio, stockMin, imagen, activo) {
+            document.getElementById('modal-prod-titulo').textContent = 'Editar Producto';
+            document.getElementById('prod-id').value = id;
+            document.getElementById('prod-sku').value = sku;
+            document.getElementById('prod-nombre').value = nombre;
+            document.getElementById('prod-descripcion').value = descripcion;
+            document.getElementById('prod-categoria').value = catId || '';
+            document.getElementById('prod-marca').value = marcaId || '';
+            document.getElementById('prod-precio').value = precio;
+            document.getElementById('prod-stockmin').value = stockMin;
+            document.getElementById('prod-imagen').value = imagen || 'general';
+            document.getElementById('bloque-check-activo').classList.remove('hidden');
+            document.getElementById('checkActivo').checked = activo;
+            document.getElementById('modal-producto').classList.remove('hidden');
+        }
+
+        function cerrarModalProducto() {
+            document.getElementById('modal-producto').classList.add('hidden');
+        }
+
+        function filtrarProductosAdmin() {
+            const q = document.getElementById('busqueda-prod-admin').value.toLowerCase().trim();
+            document.querySelectorAll('.prod-admin-row').forEach(row => {
+                const nombre = row.dataset.nombre || '';
+                const sku = row.dataset.sku || '';
+                row.classList.toggle('hidden', q && !nombre.includes(q) && !sku.includes(q));
+            });
+        }
+    </script>
+}

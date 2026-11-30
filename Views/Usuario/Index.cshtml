@@ -1,0 +1,236 @@
+﻿@model List<CompuAccesorios.Models.Dtos.UsuarioDto>
+@using CompuAccesorios.Models.Dtos
+@{
+    ViewData["Title"] = "Gestión de Usuarios y Personal";
+    var roles = ViewBag.Roles as List<RolDto> ?? new List<RolDto>();
+    var rolVendedor = roles.FirstOrDefault(r => r.Nombre.ToUpper() == "VENDEDOR") ?? roles.FirstOrDefault();
+
+    string ObtenerBadgeRol(string? nombreRol)
+    {
+        return nombreRol?.ToUpper() switch
+        {
+            "ADMINISTRADOR" => "bg-purple-100 text-purple-800 border-purple-300",
+            "VENDEDOR" => "bg-blue-100 text-blue-800 border-blue-300",
+            "CLIENTE" => "bg-emerald-100 text-emerald-800 border-emerald-300",
+            _ => "bg-slate-100 text-slate-800 border-slate-300"
+        };
+    }
+}
+
+<div class="space-y-6">
+    <!-- Encabezado y Filtros -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-2xl font-bold text-slate-800">
+                Gestión de Usuarios y Personal
+            </h2>
+            <p class="text-sm text-slate-500">
+                Administradores, vendedores y clientes registrados en el sistema
+            </p>
+        </div>
+
+        <div class="flex flex-wrap gap-3">
+            <input type="text"
+                   id="busqueda-usuario"
+                   placeholder="Buscar por nombre o correo..."
+                   oninput="filtrarUsuarios()"
+                   class="border border-slate-300 rounded-lg px-3.5 py-2 text-sm bg-white w-56 focus:outline-none focus:border-blue-500" />
+
+            <select id="filtro-rol"
+                    onchange="filtrarUsuarios()"
+                    class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="">Todos los roles</option>
+                @foreach (var r in roles)
+                {
+                    <option value="@r.Id">@r.Nombre</option>
+                }
+            </select>
+
+            <button type="button"
+                    onclick="abrirModalUsuario()"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer transition">
+                + Nuevo Usuario
+            </button>
+        </div>
+    </div>
+
+    <!-- Tabla de Usuarios -->
+    <div class="overflow-x-auto bg-white rounded-xl shadow-sm border border-slate-200">
+        <table class="w-full text-left border-collapse text-sm">
+            <thead class="bg-slate-800 text-white">
+                <tr>
+                    <th class="p-4 w-16">ID</th>
+                    <th class="p-4">Nombre</th>
+                    <th class="p-4">Correo Electrónico</th>
+                    <th class="p-4 text-center">Rol</th>
+                    <th class="p-4 text-center">Estado</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-usuarios" class="divide-y divide-slate-200">
+                <tr id="fila-sin-usuarios" class="@(Model.Count == 0 ? "" : "hidden")">
+                    <td colspan="5" class="p-6 text-center text-slate-400">
+                        No se encontraron usuarios con esos filtros.
+                    </td>
+                </tr>
+
+                @foreach (var u in Model)
+                {
+                    <tr class="usuario-row hover:bg-slate-50"
+                        data-nombre="@u.Nombre.ToLower()"
+                        data-correo="@u.Correo.ToLower()"
+                        data-rol="@u.Rol?.Id">
+                        <td class="p-4 font-mono text-xs text-slate-500">@u.Id</td>
+                        <td class="p-4 font-semibold text-slate-800">@u.Nombre</td>
+                        <td class="p-4 text-slate-600">@u.Correo</td>
+                        <td class="p-4 text-center">
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border @ObtenerBadgeRol(u.Rol?.Nombre)">
+                                @(u.Rol?.Nombre ?? "SIN ROL")
+                            </span>
+                        </td>
+                        <td class="p-4 text-center">
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold @(u.Activo ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700")">
+                                @(u.Activo ? "Activo" : "Inactivo")
+                            </span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <!-- Modal Crear Nuevo Usuario -->
+    <div id="modal-usuario" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b pb-3">
+                <h3 class="text-lg font-bold text-slate-800">
+                    Registrar Nuevo Usuario
+                </h3>
+                <button type="button"
+                        onclick="cerrarModalUsuario()"
+                        class="text-slate-400 hover:text-slate-600 font-bold text-xl cursor-pointer">
+                    ×
+                </button>
+            </div>
+
+            <form asp-action="Crear" method="post" class="space-y-3"
+                  onsubmit="const b = this.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Guardando...'; b.className = 'px-4 py-2 text-sm font-semibold text-white rounded-lg bg-slate-400 cursor-not-allowed';">
+                @Html.AntiForgeryToken()
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">
+                        Nombre Completo *
+                    </label>
+                    <input type="text"
+                           name="nombre"
+                           id="input-usuario-nombre"
+                           required
+                           placeholder="Ej. Carlos Mendoza"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">
+                        Correo Electrónico *
+                    </label>
+                    <input type="email"
+                           name="correo"
+                           id="input-usuario-correo"
+                           required
+                           placeholder="carlos@compuaccesorios.com"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">
+                        Contraseña *
+                    </label>
+                    <input type="password"
+                           name="password"
+                           id="input-usuario-password"
+                           required
+                           minlength="4"
+                           placeholder="••••••••"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">
+                        Rol Asignado *
+                    </label>
+                    <select name="rolId"
+                            id="select-usuario-rol"
+                            required
+                            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                        <option value="">Seleccione un rol...</option>
+                        @foreach (var r in roles)
+                        {
+                            <option value="@r.Id" selected="@(rolVendedor != null && r.Id == rolVendedor.Id)">
+                                @r.Nombre
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-3 border-t">
+                    <button type="button"
+                            onclick="cerrarModalUsuario()"
+                            class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 text-sm font-semibold text-white rounded-lg cursor-pointer bg-blue-600 hover:bg-blue-700">
+                        Crear Usuario
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const rolDefectoId = '@(rolVendedor?.Id.ToString() ?? "")';
+
+        function abrirModalUsuario() {
+            document.getElementById('input-usuario-nombre').value = '';
+            document.getElementById('input-usuario-correo').value = '';
+            document.getElementById('input-usuario-password').value = '';
+            document.getElementById('select-usuario-rol').value = rolDefectoId;
+            document.getElementById('modal-usuario').classList.remove('hidden');
+        }
+
+        function cerrarModalUsuario() {
+            document.getElementById('modal-usuario').classList.add('hidden');
+        }
+
+        function filtrarUsuarios() {
+            const texto = document.getElementById('busqueda-usuario').value.toLowerCase().trim();
+            const rolFiltro = document.getElementById('filtro-rol').value;
+
+            const filas = document.querySelectorAll('.usuario-row');
+            let visibles = 0;
+
+            filas.forEach(fila => {
+                const nombre = fila.dataset.nombre || '';
+                const correo = fila.dataset.correo || '';
+                const rolId = fila.dataset.rol || '';
+
+                const coincideTexto = !texto || nombre.includes(texto) || correo.includes(texto);
+                const coincideRol = !rolFiltro || rolId === rolFiltro;
+
+                if (coincideTexto && coincideRol) {
+                    fila.classList.remove('hidden');
+                    visibles++;
+                } else {
+                    fila.classList.add('hidden');
+                }
+            });
+
+            const filaVacia = document.getElementById('fila-sin-usuarios');
+            if (visibles === 0) {
+                filaVacia.classList.remove('hidden');
+            } else {
+                filaVacia.classList.add('hidden');
+            }
+        }
+    </script>
+}

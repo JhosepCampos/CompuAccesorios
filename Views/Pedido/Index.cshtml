@@ -1,0 +1,251 @@
+﻿@model List<CompuAccesorios.Models.Dtos.PedidoDto>
+@{
+    ViewData["Title"] = "Gestión de Pedidos (Despacho)";
+
+    string ObtenerBadgeEstado(string? estado)
+    {
+        return estado?.ToUpper() switch
+        {
+            "PENDIENTE" => "bg-amber-100 text-amber-800 border-amber-300",
+            "EN_PREPARACION" => "bg-blue-100 text-blue-800 border-blue-300",
+            "LISTO_PARA_RECOGER" => "bg-indigo-100 text-indigo-800 border-indigo-300",
+            "ENTREGADO" => "bg-emerald-100 text-emerald-800 border-emerald-300",
+            "CANCELADO" => "bg-red-100 text-red-800 border-red-300",
+            _ => "bg-slate-100 text-slate-800 border-slate-300"
+        };
+    }
+
+    (string SiguienteEstado, string TextoBoton, string ColorBoton)? ObtenerSiguientePaso(string? estado)
+    {
+        return estado?.ToUpper() switch
+        {
+            "PENDIENTE" => ("EN_PREPARACION", "Pasar a Preparación", "bg-blue-600 hover:bg-blue-700"),
+            "EN_PREPARACION" => ("LISTO_PARA_RECOGER", "Listo para Recoger", "bg-indigo-600 hover:bg-indigo-700"),
+            "LISTO_PARA_RECOGER" => ("ENTREGADO", "Registrar Entrega", "bg-emerald-600 hover:bg-emerald-700"),
+            _ => null
+        };
+    }
+}
+
+<div class="space-y-6">
+    <!-- Encabezado y Buscador -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-2xl font-bold text-slate-800">
+                Gestión de Pedidos (Despacho)
+            </h2>
+            <p class="text-sm text-slate-500">
+                Flujo secuencial: Pendiente → Preparación → Listo → Entregado
+            </p>
+        </div>
+
+        <div class="flex gap-2">
+            <input type="text"
+                   id="busqueda-pedido"
+                   placeholder="Buscar N° pedido o cliente..."
+                   oninput="filtrarPedidos()"
+                   class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white w-56 focus:outline-none focus:border-blue-500" />
+
+            <button type="button"
+                    id="btn-limpiar-busqueda"
+                    onclick="limpiarBusqueda()"
+                    class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-2 rounded-lg text-sm font-medium cursor-pointer">
+                Limpiar
+            </button>
+
+            <a asp-action="Index"
+               class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center">
+                Actualizar
+            </a>
+        </div>
+    </div>
+
+    <!-- Mensaje sin resultados -->
+    <div id="mensaje-sin-pedidos" class="@(Model.Count == 0 ? "" : "hidden") bg-white p-8 rounded-xl shadow-sm border border-slate-200 text-center text-slate-500">
+        No hay pedidos en curso. Usa el buscador superior para consultar un ID o cliente.
+    </div>
+
+    <!-- Lista de Pedidos -->
+    <div id="lista-pedidos" class="space-y-4">
+        @foreach (var pedido in Model)
+        {
+            long id = pedido.Id ?? 0;
+            var siguiente = ObtenerSiguientePaso(pedido.Estado);
+            var clienteNombre = pedido.Cliente?.Nombre ?? string.Empty;
+
+            <div class="pedido-card bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden"
+                 data-id="@id"
+                 data-cliente="@clienteNombre.ToLower()">
+                <div class="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="text-lg font-bold text-slate-800">
+                                Pedido #@id
+                            </span>
+                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full border @ObtenerBadgeEstado(pedido.Estado)">
+                                @pedido.Estado
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(clienteNombre))
+                            {
+                                <span class="text-sm text-slate-600">
+                                    • Cliente: <strong>@clienteNombre</strong>
+                                </span>
+                            }
+                        </div>
+
+                        <div class="text-xs text-slate-500 flex flex-wrap gap-4">
+                            @if (pedido.Fecha.HasValue)
+                            {
+                                <span>Creado: @pedido.Fecha.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                            }
+                            @if (pedido.Vence.HasValue && pedido.Estado == "PENDIENTE")
+                            {
+                                <span class="text-amber-700 font-medium">
+                                    Vence: @pedido.Vence.Value.ToString("dd/MM/yyyy HH:mm")
+                                </span>
+                            }
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="text-lg font-bold text-blue-600 mr-2">
+                            S/ @((pedido.Total ?? 0m).ToString("N2"))
+                        </span>
+
+                        <button type="button"
+                                id="btn-items-@id"
+                                onclick="toggleItems(@id)"
+                                class="px-3 py-2 text-sm font-medium border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 cursor-pointer">
+                            Ver Items
+                        </button>
+
+                        @if (siguiente != null)
+                        {
+                            <form asp-action="CambiarEstado" method="post" class="inline"
+                                  onsubmit="const b = this.querySelector('button'); b.disabled = true; b.textContent = 'Actualizando...'; b.className = 'px-4 py-2 text-sm font-semibold text-white rounded-lg bg-slate-400 cursor-not-allowed';">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@id" />
+                                <input type="hidden" name="estado" value="@siguiente.Value.SiguienteEstado" />
+                                <button type="submit"
+                                        class="px-4 py-2 text-sm font-semibold text-white rounded-lg transition cursor-pointer @siguiente.Value.ColorBoton">
+                                    @siguiente.Value.TextoBoton
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </div>
+
+                <!-- Desplegable de Items del Pedido -->
+                <div id="panel-items-@id" class="hidden bg-slate-50 border-t border-slate-200 p-4">
+                    <p id="loading-items-@id" class="text-sm text-slate-500">Cargando productos...</p>
+                    <div id="contenido-items-@id"></div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const itemsCache = {};
+        const urlBaseDetalles = '@Url.Action("ObtenerDetallesJson", "Pedido")';
+
+        function filtrarPedidos() {
+            const input = document.getElementById('busqueda-pedido');
+            const btnLimpiar = document.getElementById('btn-limpiar-busqueda');
+            const texto = input.value.trim().toLowerCase();
+
+            if (texto) {
+                btnLimpiar.classList.remove('hidden');
+            } else {
+                btnLimpiar.classList.add('hidden');
+            }
+
+            const tarjetas = document.querySelectorAll('.pedido-card');
+            let visibles = 0;
+
+            tarjetas.forEach(card => {
+                const id = card.dataset.id || '';
+                const cliente = card.dataset.cliente || '';
+
+                if (!texto || id.includes(texto) || cliente.includes(texto)) {
+                    card.classList.remove('hidden');
+                    visibles++;
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+
+            const msgVacio = document.getElementById('mensaje-sin-pedidos');
+            if (visibles === 0) {
+                msgVacio.classList.remove('hidden');
+            } else {
+                msgVacio.classList.add('hidden');
+            }
+        }
+
+        function limpiarBusqueda() {
+            document.getElementById('busqueda-pedido').value = '';
+            filtrarPedidos();
+        }
+
+        async function toggleItems(pedidoId) {
+            const panel = document.getElementById(`panel-items-${pedidoId}`);
+            const btn = document.getElementById(`btn-items-${pedidoId}`);
+            const loading = document.getElementById(`loading-items-${pedidoId}`);
+            const contenedor = document.getElementById(`contenido-items-${pedidoId}`);
+
+            const estaAbierto = !panel.classList.contains('hidden');
+
+            if (estaAbierto) {
+                panel.classList.add('hidden');
+                btn.textContent = 'Ver Items';
+                return;
+            }
+
+            panel.classList.remove('hidden');
+            btn.textContent = 'Ocultar Items';
+
+            if (itemsCache[pedidoId]) return;
+
+            try {
+                const resp = await fetch(`${urlBaseDetalles}/${pedidoId}`);
+                if (!resp.ok) throw new Error('Error al cargar detalles.');
+
+                const detalles = await resp.json();
+                itemsCache[pedidoId] = detalles;
+                loading.classList.add('hidden');
+
+                let filas = '';
+                detalles.forEach(det => {
+                    filas += `
+                                <tr>
+                                    <td class="py-2 font-mono text-xs text-slate-500">${det.producto?.sku || ''}</td>
+                                    <td class="py-2 font-medium text-slate-800">${det.producto?.nombre || ''}</td>
+                                    <td class="py-2 text-center font-bold">${det.cantidad}</td>
+                                    <td class="py-2 text-right">S/ ${Number(det.precio).toFixed(2)}</td>
+                                </tr>
+                            `;
+                });
+
+                contenedor.innerHTML = `
+                            <table class="w-full text-left text-sm">
+                                <thead class="text-slate-600 border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-2">SKU</th>
+                                        <th class="py-2">Producto</th>
+                                        <th class="py-2 text-center">Cantidad</th>
+                                        <th class="py-2 text-right">Precio</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200">
+                                    ${filas}
+                                </tbody>
+                            </table>
+                        `;
+            } catch (err) {
+                loading.textContent = err.message || 'No se pudieron cargar los productos.';
+                loading.classList.add('text-red-600');
+            }
+        }
+    </script>
+}

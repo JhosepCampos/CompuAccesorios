@@ -1,0 +1,178 @@
+﻿@model List<CompuAccesorios.Models.Dtos.PedidoDto>
+@{
+    ViewData["Title"] = "Mis Pedidos";
+
+    string ObtenerColorEstado(string? estado)
+    {
+        return estado?.ToUpper() switch
+        {
+            "PENDIENTE" => "bg-amber-100 text-amber-800 border-amber-300",
+            "EN_PREPARACION" => "bg-blue-100 text-blue-800 border-blue-300",
+            "LISTO_PARA_RECOGER" => "bg-indigo-100 text-indigo-800 border-indigo-300",
+            "ENTREGADO" => "bg-emerald-100 text-emerald-800 border-emerald-300",
+            "CANCELADO" => "bg-red-100 text-red-800 border-red-300",
+            _ => "bg-slate-100 text-slate-800 border-slate-300"
+        };
+    }
+}
+
+<div class="space-y-6">
+    <h2 class="text-2xl font-bold text-slate-800">Mis Pedidos</h2>
+
+    @if (Model.Count == 0)
+    {
+        <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 text-center text-slate-500">
+            Aún no tienes pedidos registrados.
+            <a asp-controller="Producto" asp-action="Index" class="text-blue-600 hover:underline font-semibold ml-1">
+                Ir al catálogo
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="space-y-4">
+            @foreach (var pedido in Model)
+            {
+                long id = pedido.Id ?? 0;
+                bool puedeCancelar = pedido.Estado != "ENTREGADO" && pedido.Estado != "CANCELADO";
+
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                    <!-- Cabecera del Pedido -->
+                    <div class="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-3">
+                                <span class="text-lg font-bold text-slate-800">
+                                    Pedido #@id
+                                </span>
+                                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full border @ObtenerColorEstado(pedido.Estado)">
+                                    @pedido.Estado
+                                </span>
+                            </div>
+
+                            <div class="text-xs text-slate-500 flex flex-wrap gap-4">
+                                @if (pedido.Fecha.HasValue)
+                                {
+                                    <span>Fecha: @pedido.Fecha.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                                }
+                                @if (pedido.Vence.HasValue && pedido.Estado == "PENDIENTE")
+                                {
+                                    <span class="text-amber-700 font-medium">
+                                        Vence: @pedido.Vence.Value.ToString("dd/MM/yyyy HH:mm")
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="text-lg font-bold text-blue-600 mr-2">
+                                Total: S/ @((pedido.Total ?? 0m).ToString("N2"))
+                            </span>
+
+                            <button type="button"
+                                    id="btn-detalles-@id"
+                                    onclick="toggleDetalles(@id)"
+                                    class="px-3 py-1.5 text-sm font-medium border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 cursor-pointer">
+                                Ver Productos
+                            </button>
+
+                            @if (puedeCancelar)
+                            {
+                                <form asp-action="CancelarCliente" asp-route-id="@id" method="post" class="inline"
+                                      onsubmit="return confirm('¿Estás seguro de cancelar el Pedido #@id? Se liberará el stock reservado.');">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit"
+                                            class="px-3 py-1.5 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg cursor-pointer">
+                                        Cancelar Pedido
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Desplegable de Detalles del Pedido -->
+                    <div id="panel-detalles-@id" class="hidden bg-slate-50 border-t border-slate-200 p-4">
+                        <p id="loading-detalles-@id" class="text-sm text-slate-500">Cargando productos...</p>
+                        <div id="contenido-detalles-@id"></div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        const detallesCache = {};
+        const urlBaseDetalles = '@Url.Action("ObtenerDetallesJson", "Pedido")';
+
+        async function toggleDetalles(pedidoId) {
+            const panel = document.getElementById(`panel-detalles-${pedidoId}`);
+            const btn = document.getElementById(`btn-detalles-${pedidoId}`);
+            const loading = document.getElementById(`loading-detalles-${pedidoId}`);
+            const contenedor = document.getElementById(`contenido-detalles-${pedidoId}`);
+
+            const estaAbierto = !panel.classList.contains('hidden');
+
+            if (estaAbierto) {
+                panel.classList.add('hidden');
+                btn.textContent = 'Ver Productos';
+                return;
+            }
+
+            panel.classList.remove('hidden');
+            btn.textContent = 'Ocultar Detalles';
+
+            if (detallesCache[pedidoId]) {
+                return;
+            }
+
+            try {
+                const resp = await fetch(`${urlBaseDetalles}/${pedidoId}`);
+                if (!resp.ok) throw new Error('No se pudieron cargar los productos.');
+
+                const detalles = await resp.json();
+                detallesCache[pedidoId] = detalles;
+                loading.classList.add('hidden');
+
+                let filasHtml = '';
+                detalles.forEach(det => {
+                    const sku = det.producto?.sku || '';
+                    const nombre = det.producto?.nombre || '';
+                    const precio = Number(det.precio);
+                    const cantidad = Number(det.cantidad);
+                    const subtotal = precio * cantidad;
+
+                    filasHtml += `
+                                <tr>
+                                    <td class="py-2 font-mono text-xs text-slate-500">${sku}</td>
+                                    <td class="py-2 font-medium text-slate-800">${nombre}</td>
+                                    <td class="py-2 text-center">${cantidad}</td>
+                                    <td class="py-2 text-right">S/ ${precio.toFixed(2)}</td>
+                                    <td class="py-2 text-right font-semibold">S/ ${subtotal.toFixed(2)}</td>
+                                </tr>
+                            `;
+                });
+
+                contenedor.innerHTML = `
+                            <table class="w-full text-left text-sm">
+                                <thead class="text-slate-600 border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-2">SKU</th>
+                                        <th class="py-2">Producto</th>
+                                        <th class="py-2 text-center">Cant.</th>
+                                        <th class="py-2 text-right">Precio Unit.</th>
+                                        <th class="py-2 text-right">Subtotal</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200">
+                                    ${filasHtml}
+                                </tbody>
+                            </table>
+                        `;
+            } catch (err) {
+                loading.textContent = err.message || 'Error al cargar detalles.';
+                loading.classList.add('text-red-600');
+            }
+        }
+    </script>
+}

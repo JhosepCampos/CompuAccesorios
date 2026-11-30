@@ -1,0 +1,238 @@
+﻿@{
+    ViewData["Title"] = "Mi Carrito de Compras";
+    int? usuarioId = ViewBag.UsuarioId;
+}
+
+<div class="space-y-6">
+    <h2 class="text-2xl font-bold text-slate-800">Mi Carrito de Compras</h2>
+
+    <!-- Mensaje de Éxito -->
+    <div id="alerta-exito" class="hidden bg-emerald-100 border border-emerald-300 text-emerald-800 p-4 rounded-lg"></div>
+
+    <!-- Mensaje de Error -->
+    <div id="alerta-error" class="hidden bg-red-100 border border-red-300 text-red-700 p-4 rounded-lg"></div>
+
+    <!-- Estado Vacío -->
+    <div id="carrito-vacio" class="hidden bg-white p-8 rounded-xl shadow-sm border border-slate-200 text-center text-slate-500">
+        Tu carrito está vacío.
+        <a asp-controller="Producto" asp-action="Index" class="text-blue-600 hover:underline font-semibold ml-1">
+            Ve al catálogo para agregar productos.
+        </a>
+    </div>
+
+    <!-- Tabla del Carrito -->
+    <div id="carrito-contenido" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-800 text-white text-sm">
+                    <tr>
+                        <th class="p-4">Producto</th>
+                        <th class="p-4">Precio Unit.</th>
+                        <th class="p-4">Cantidad (1-99)</th>
+                        <th class="p-4">Subtotal</th>
+                        <th class="p-4 text-center">Acción</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-carrito" class="divide-y divide-slate-200">
+                </tbody>
+            </table>
+        </div>
+
+        <div class="p-6 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="text-xs text-slate-400 font-mono">
+                Token operación: <span id="token-display"></span>
+            </div>
+
+            <div class="flex items-center gap-6">
+                <div class="text-right">
+                    <p class="text-sm text-slate-500">Total a pagar</p>
+                    <p id="total-pagar" class="text-2xl font-bold text-blue-600">S/ 0.00</p>
+                </div>
+
+                <button type="button"
+                        id="btn-confirmar"
+                        onclick="confirmarPedido()"
+                        class="px-6 py-3 rounded-lg font-semibold text-white transition bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
+                    Confirmar Pedido
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const usuarioIdSesion = @(usuarioId.HasValue ? usuarioId.Value.ToString() : "null");
+        const urlLogin = '@Url.Action("Login", "Usuario")';
+        const urlConfirmar = '@Url.Action("Confirmar", "Pedido")';
+
+        let items = [];
+        let enviando = false;
+        let tokenIdempotencia = (window.crypto && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : 'tok-' + Date.now() + '-' + Math.random().toString(36).substring(2, 10);
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('token-display').textContent = tokenIdempotencia;
+            cargarCarrito();
+        });
+
+        function cargarCarrito() {
+            try {
+                items = JSON.parse(localStorage.getItem('carrito_compu') || '[]');
+            } catch {
+                items = [];
+            }
+            renderizarCarrito();
+        }
+
+        function guardarYRefrescar() {
+            localStorage.setItem('carrito_compu', JSON.stringify(items));
+            window.dispatchEvent(new Event('carritoActualizado'));
+            renderizarCarrito();
+        }
+
+        function actualizarCantidad(productoId, valor) {
+            const nuevaCantidad = Math.max(1, Math.min(99, parseInt(valor) || 1));
+            items = items.map(item =>
+                item.producto.id === productoId
+                    ? { ...item, cantidad: nuevaCantidad }
+                    : item
+            );
+            guardarYRefrescar();
+        }
+
+        function eliminarItem(productoId) {
+            items = items.filter(item => item.producto.id !== productoId);
+            guardarYRefrescar();
+        }
+
+        function renderizarCarrito() {
+            const divVacio = document.getElementById('carrito-vacio');
+            const divContenido = document.getElementById('carrito-contenido');
+            const tbody = document.getElementById('tbody-carrito');
+            const totalEl = document.getElementById('total-pagar');
+
+            if (items.length === 0) {
+                divVacio.classList.remove('hidden');
+                divContenido.classList.add('hidden');
+                return;
+            }
+
+            divVacio.classList.add('hidden');
+            divContenido.classList.remove('hidden');
+
+            let totalPagar = 0;
+            tbody.innerHTML = '';
+
+            items.forEach(({ producto, cantidad }) => {
+                const precio = Number(producto.precio);
+                const subtotal = precio * cantidad;
+                totalPagar += subtotal;
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50';
+                tr.innerHTML = `
+                            <td class="p-4">
+                                <p class="font-semibold text-slate-800">${producto.nombre}</p>
+                                <p class="text-xs text-slate-500 font-mono">${producto.sku}</p>
+                            </td>
+                            <td class="p-4 text-slate-700">
+                                S/ ${precio.toFixed(2)}
+                            </td>
+                            <td class="p-4">
+                                <input type="number"
+                                       min="1"
+                                       max="99"
+                                       value="${cantidad}"
+                                       onchange="actualizarCantidad(${producto.id}, this.value)"
+                                       class="w-20 border border-slate-300 rounded-lg px-2 py-1 text-center" />
+                            </td>
+                            <td class="p-4 font-semibold text-slate-800">
+                                S/ ${subtotal.toFixed(2)}
+                            </td>
+                            <td class="p-4 text-center">
+                                <button type="button"
+                                        onclick="eliminarItem(${producto.id})"
+                                        class="text-red-600 hover:text-red-800 text-sm font-medium cursor-pointer">
+                                    Quitar
+                                </button>
+                            </td>
+                        `;
+                tbody.appendChild(tr);
+            });
+
+            totalEl.textContent = `S/ ${totalPagar.toFixed(2)}`;
+        }
+
+        async function confirmarPedido() {
+            if (items.length === 0 || enviando) return;
+
+            if (!usuarioIdSesion) {
+                alert('Debes iniciar sesión para confirmar tu pedido.');
+                window.location.href = urlLogin;
+                return;
+            }
+
+            const btn = document.getElementById('btn-confirmar');
+            const alertaExito = document.getElementById('alerta-exito');
+            const alertaError = document.getElementById('alerta-error');
+
+            enviando = true;
+            btn.disabled = true;
+            btn.textContent = 'Confirmando...';
+            btn.className = 'px-6 py-3 rounded-lg font-semibold text-white transition bg-slate-400 cursor-not-allowed';
+            alertaExito.classList.add('hidden');
+            alertaError.classList.add('hidden');
+
+            const totalPagar = items.reduce((acc, item) => acc + Number(item.producto.precio) * item.cantidad, 0);
+
+            const payload = {
+                pedido: {
+                    cliente: { id: usuarioIdSesion },
+                    token: tokenIdempotencia,
+                    total: Number(totalPagar.toFixed(2))
+                },
+                items: items.map(item => ({
+                    producto: { id: item.producto.id },
+                    cantidad: item.cantidad,
+                    precio: Number(item.producto.precio)
+                }))
+            };
+
+            try {
+                const response = await fetch(urlConfirmar, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.mensaje || 'Error al confirmar el pedido');
+                }
+                
+                localStorage.removeItem('carrito_compu');
+                window.dispatchEvent(new Event('carritoActualizado'));
+                items = [];
+                tokenIdempotencia = (window.crypto && crypto.randomUUID)
+                    ? crypto.randomUUID()
+                    : 'tok-' + Date.now();
+                document.getElementById('token-display').textContent = tokenIdempotencia;
+                renderizarCarrito();
+
+                alertaExito.textContent = `¡Pedido #${data.pedidoId} confirmado! Tienes 48 horas para completar la compra.`;
+                alertaExito.classList.remove('hidden');
+            } catch (err) {
+                alertaError.textContent = err.message || 'No hay conexión con el servidor en este momento.';
+                alertaError.classList.remove('hidden');
+            } finally {
+                enviando = false;
+                btn.disabled = false;
+                btn.textContent = 'Confirmar Pedido';
+                btn.className = 'px-6 py-3 rounded-lg font-semibold text-white transition bg-emerald-600 hover:bg-emerald-700 cursor-pointer';
+            }
+        }
+    </script>
+}
