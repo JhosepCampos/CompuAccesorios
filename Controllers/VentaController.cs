@@ -91,7 +91,7 @@ namespace CompuAccesorios.Controllers
 
             try
             {
-                var venta = await _ventaService.RegistrarVentaMostradorAsync(vendedorId.Value, request.Items);
+                var venta = await _ventaService.RegistrarVentaMostradorAsync(vendedorId.Value, request.Items, request.EfectivoRecibido);
                 return Ok(new
                 {
                     mensaje = $"¡Venta #{venta.Id} cobrada por S/ {(venta.Total ?? 0m):N2}!",

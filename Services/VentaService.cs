@@ -30,7 +30,7 @@ namespace CompuAccesorios.Services
             _movimientoRepository = movimientoRepository;
         }
 
-        public async Task<VentaDto> RegistrarVentaMostradorAsync(long vendedorId, List<DetalleVentaDto> items)
+        public async Task<VentaDto> RegistrarVentaMostradorAsync(long vendedorId, List<DetalleVentaDto> items, decimal efectivoRecibido)
         {
             using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
             {
@@ -64,6 +64,11 @@ namespace CompuAccesorios.Services
                     total += subtotal;
                     item.Precio = prod.Precio;
                     productosValidados.Add(prod);
+                }
+
+                if (efectivoRecibido < total)
+                {
+                    throw new ArgumentException($"El efectivo recibido (S/ {efectivoRecibido:N2}) es menor al total a cobrar (S/ {total:N2}).");
                 }
 
                 var ventaEntity = new VentaEntity

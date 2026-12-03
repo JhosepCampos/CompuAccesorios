@@ -130,15 +130,3 @@ CREATE TABLE detalle_venta (
     CONSTRAINT FK_detalle_venta_producto FOREIGN KEY (producto_id) REFERENCES producto(id)
 );
 GO
-
--- Datos iniciales obligatorios (IDs: 1 = ADMINISTRADOR, 2 = VENDEDOR, 3 = CLIENTE)
-INSERT INTO rol (nombre) VALUES ('ADMINISTRADOR'), ('VENDEDOR'), ('CLIENTE');
-GO
-
--- Usuario Administrador inicial para que puedas probar Login como Admin de inmediato
-INSERT INTO usuario (nombre, correo, password, rol_id, activo)
-VALUES 
-    ('Administrador', 'admin@compuaccesorios.com', '1234', 1, 1),
-    ('Vendedor Prueba', 'vendedor@compuaccesorios.com', '1234', 2, 1),
-    ('Cliente Prueba', 'cliente@compuaccesorios.com', '1234', 3, 1);
-GO

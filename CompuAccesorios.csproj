@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Folder Include="Data\Database\" />
     <Folder Include="GlobalException\" />
   </ItemGroup>
 
