@@ -12,17 +12,20 @@ namespace CompuAccesorios.Controllers
         private readonly ICategoriaService _categoriaService;
         private readonly IMarcaService _marcaService;
         private readonly IInventarioService _inventarioService;
+        private readonly IWebHostEnvironment _env;
 
         public ProductoController(
             IProductoService productoService,
             ICategoriaService categoriaService,
             IMarcaService marcaService,
-            IInventarioService inventarioService)
+            IInventarioService inventarioService,
+            IWebHostEnvironment env)
         {
             _productoService = productoService;
             _categoriaService = categoriaService;
             _marcaService = marcaService;
             _inventarioService = inventarioService;
+            _env = env;
         }
         
         [HttpGet]
@@ -67,11 +70,31 @@ namespace CompuAccesorios.Controllers
             long marcaId,
             decimal precio,
             long stockMinimo,
-            string? imagen,
+            string? imagenActual,
+            IFormFile? archivoImagen,
             bool activo = true)
         {
             try
             {
+                string rutaImagen = string.IsNullOrWhiteSpace(imagenActual) ? "general" : imagenActual.Trim();
+
+                if (archivoImagen != null && archivoImagen.Length > 0)
+                {
+                    var carpetaDestino = Path.Combine(_env.WebRootPath, "images", "productos");
+                    Directory.CreateDirectory(carpetaDestino);
+
+                    var extension = Path.GetExtension(archivoImagen.FileName);
+                    var nombreArchivo = $"{Guid.NewGuid()}{extension}";
+                    var rutaCompleta = Path.Combine(carpetaDestino, nombreArchivo);
+
+                    using (var stream = new FileStream(rutaCompleta, FileMode.Create))
+                    {
+                        await archivoImagen.CopyToAsync(stream);
+                    }
+
+                    rutaImagen = $"/images/productos/{nombreArchivo}";
+                }
+
                 var dto = new ProductoDto
                 {
                     Id = (id.HasValue && id.Value > 0) ? id.Value : null,
@@ -82,7 +105,7 @@ namespace CompuAccesorios.Controllers
                     Marca = new MarcaDto { Id = marcaId },
                     Precio = precio,
                     StockMinimo = stockMinimo,
-                    Imagen = string.IsNullOrWhiteSpace(imagen) ? "general" : imagen.Trim(),
+                    Imagen = rutaImagen,
                     Activo = dtoIdEsNuevo(id) ? true : activo
                 };
 
