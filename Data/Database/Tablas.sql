@@ -130,3 +130,14 @@ CREATE TABLE detalle_venta (
     CONSTRAINT FK_detalle_venta_producto FOREIGN KEY (producto_id) REFERENCES producto(id)
 );
 GO
+
+-- 12. Tabla MENSAJE_CHAT
+CREATE TABLE mensaje_chat (
+    id BIGINT IDENTITY(1,1) PRIMARY KEY,
+    usuario_id BIGINT NOT NULL,
+    usuario_nombre VARCHAR(100) NOT NULL,
+    mensaje VARCHAR(500) NOT NULL,
+    fecha_envio DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_mensaje_chat_usuario FOREIGN KEY (usuario_id) REFERENCES usuario(id)
+);
+GO

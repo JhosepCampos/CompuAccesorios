@@ -704,3 +704,36 @@ BEGIN
 END
 GO
 
+--==============CHAT==================
+CREATE PROCEDURE INSERTA_MENSAJE_CHAT
+    @UsuarioId BIGINT,
+    @UsuarioNombre VARCHAR(100),
+    @Mensaje VARCHAR(500),
+    @Id BIGINT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO mensaje_chat (usuario_id, usuario_nombre, mensaje, fecha_envio)
+    VALUES (@UsuarioId, @UsuarioNombre, @Mensaje, GETDATE());
+
+    SET @Id = SCOPE_IDENTITY();
+END;
+GO
+
+CREATE PROCEDURE LISTAR_MENSAJES_CHAT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT * FROM (
+        SELECT TOP 50
+            id AS Id,
+            usuario_id AS UsuarioId,
+            usuario_nombre AS UsuarioNombre,
+            mensaje AS Mensaje,
+            fecha_envio AS FechaEnvio
+        FROM mensaje_chat
+        ORDER BY id DESC
+    ) AS Ultimos
+    ORDER BY Id ASC;
+END;
+GO

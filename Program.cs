@@ -1,3 +1,4 @@
+using CompuAccesorios.Hubs;
 using CompuAccesorios.Repositories;
 using CompuAccesorios.Services;
 
@@ -7,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
 
 //////////////////////////////////////
+builder.Services.AddSignalR();
 builder.Services.AddSingleton<CompuAccesorios.Data.ConexionBD>();
 
 builder.Services.AddSession(options =>
@@ -36,6 +38,10 @@ builder.Services.AddScoped<IRolService, RolService>();
 builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 builder.Services.AddScoped<IPedidoService, PedidoService>();
 builder.Services.AddScoped<IVentaService, VentaService>();
+
+builder.Services.AddScoped<IMensajeChatRepository, MensajeChatRepository>();
+builder.Services.AddScoped<IMensajeChatService, MensajeChatService>();
+
 //////////////////////////////////////
 
 var app = builder.Build();
@@ -67,5 +73,6 @@ app.MapControllerRoute(
     pattern: "{controller=Usuario}/{action=Login}/{id?}")
     .WithStaticAssets();
 
+app.MapHub<ChatHub>("/chatHub");
 
 app.Run();
