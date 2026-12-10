@@ -1,12 +1,13 @@
 ﻿using CompuAccesorios.Models.Dtos;
 using CompuAccesorios.Services;
 using Microsoft.AspNetCore.SignalR;
+using System.Collections.Concurrent;
 
 namespace CompuAccesorios.Hubs
 {
     public class ChatHub : Hub
-    {
-        private static int _conectados = 0;
+    {       
+        private static readonly ConcurrentDictionary<int, int> _usuariosConectados = new();
         private readonly IMensajeChatService _mensajeChatService;
 
         public ChatHub(IMensajeChatService mensajeChatService)
@@ -63,11 +64,16 @@ namespace CompuAccesorios.Hubs
             
             var historial = await _mensajeChatService.ListarUltimosAsync();
             await Clients.Caller.SendAsync("CargarHistorial", historial);
-
-            _conectados++;
-            await Clients.All.SendAsync("ActualizarConteo", _conectados);
-            await Clients.Others.SendAsync("RecibirMensaje", "Sistema",
-                $"{usuario} se ha conectado al chat.");
+            
+            int pestanas = _usuariosConectados.AddOrUpdate(usuarioId.Value, 1, (_, actual) => actual + 1);
+            
+            await Clients.All.SendAsync("ActualizarConteo", _usuariosConectados.Count);
+            
+            if (pestanas == 1)
+            {
+                await Clients.Others.SendAsync("RecibirMensaje", "Sistema",
+                    $"{usuario} se ha conectado al chat.");
+            }
 
             await base.OnConnectedAsync();
         }
@@ -75,10 +81,19 @@ namespace CompuAccesorios.Hubs
         public override async Task OnDisconnectedAsync(Exception? ex)
         {
             var session = Context.GetHttpContext()?.Session;
-            if (session?.GetInt32("UsuarioId") != null)
-            {
-                _conectados = Math.Max(0, _conectados - 1);
-                await Clients.All.SendAsync("ActualizarConteo", _conectados);
+            var usuarioId = session?.GetInt32("UsuarioId");
+
+            if (usuarioId != null)
+            {               
+                if (_usuariosConectados.TryGetValue(usuarioId.Value, out int actual))
+                {
+                    if (actual <= 1)
+                        _usuariosConectados.TryRemove(usuarioId.Value, out _);
+                    else
+                        _usuariosConectados.TryUpdate(usuarioId.Value, actual - 1, actual);
+                }
+
+                await Clients.All.SendAsync("ActualizarConteo", _usuariosConectados.Count);
             }
 
             await base.OnDisconnectedAsync(ex);
