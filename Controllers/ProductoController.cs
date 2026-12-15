@@ -47,15 +47,47 @@ namespace CompuAccesorios.Controllers
 
             return View(productos);
         }
-        
+
         [RolAutorizado("ADMINISTRADOR")]
         [HttpGet]
-        public async Task<IActionResult> Todos()
+        public async Task<IActionResult> Todos(string? filtro, int pagina = 1)
         {
+            int registrosPorPagina = 8;
+
             ViewBag.Categorias = await _categoriaService.ListarActivasAsync();
             ViewBag.Marcas = await _marcaService.ListarActivasAsync();
+
             var lista = await _productoService.ListarTodosAsync();
-            return View(lista);
+
+            if (!string.IsNullOrWhiteSpace(filtro))
+            {
+                string term = filtro.Trim().ToLower();
+                lista = lista
+                    .Where(p => p.Nombre.ToLower().Contains(term) || p.Sku.ToLower().Contains(term))
+                    .ToList();
+            }
+
+            int totalRegistros = lista.Count;
+            int totalPaginas = (int)Math.Ceiling(totalRegistros / (double)registrosPorPagina);
+
+            if (pagina < 1) pagina = 1;
+            if (pagina > totalPaginas && totalPaginas > 0) pagina = totalPaginas;
+
+            var itemsPaginados = lista
+                .Skip((pagina - 1) * registrosPorPagina)
+                .Take(registrosPorPagina)
+                .ToList();
+
+            var viewModel = new PaginacionDto<ProductoDto>
+            {
+                Items = itemsPaginados,
+                PaginaActual = pagina,
+                TotalPaginas = totalPaginas,
+                TotalRegistros = totalRegistros,
+                FiltroActual = filtro
+            };
+
+            return View(viewModel);
         }
 
         [RolAutorizado("ADMINISTRADOR")]

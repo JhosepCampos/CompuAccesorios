@@ -1,10 +1,9 @@
-﻿@model List<CompuAccesorios.Models.Dtos.InventarioDto>
+﻿@model CompuAccesorios.Models.Dtos.PaginacionDto<CompuAccesorios.Models.Dtos.InventarioDto>
 @{
     ViewData["Title"] = "Control de Inventario y Almacén";
     string usuarioNombre = ViewBag.UsuarioNombre ?? "Administrador";
-
-    int cantidadStockBajo = Model.Count(inv =>
-        (inv.StockFisico - inv.Reservado) <= (inv.Producto?.StockMinimo ?? 3));
+    int cantidadStockBajo = ViewBag.StockBajoCount ?? 0;
+    bool soloStockBajo = ViewBag.SoloStockBajo ?? false;
 }
 
 <div class="space-y-6">
@@ -19,18 +18,41 @@
             </p>
         </div>
 
-        <button type="button"
-                id="btn-stock-bajo"
-                onclick="toggleStockBajo()"
-                class="px-3.5 py-2 rounded-lg text-sm font-semibold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
-            ⚠️ Stock Bajo (@cantidadStockBajo)
-        </button>
+        <div class="flex flex-wrap items-center gap-3">
+            <!-- Botón Stock Bajo (Activa/Desactiva el filtro global en todas las páginas) -->
+            <a asp-action="Index"
+               asp-route-soloStockBajo="@(!soloStockBajo)"
+               asp-route-filtro="@Model.FiltroActual"
+               class="px-3.5 py-2 rounded-lg text-sm font-semibold border transition cursor-pointer whitespace-nowrap @(soloStockBajo ? "bg-amber-500 text-white border-amber-600" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50")">
+                ⚠️ Stock Bajo (@cantidadStockBajo)
+            </a>
 
-        <input type="text"
-               id="busqueda-inventario"
-               placeholder="Filtrar por producto o SKU..."
-               oninput="filtrarInventario()"
-               class="border border-slate-300 rounded-lg px-4 py-2 text-sm bg-white w-full sm:w-64 focus:outline-none focus:border-blue-500" />
+            <!-- Buscador en todo el inventario -->
+            <form id="form-busqueda-inv" asp-action="Index" method="get" class="flex items-center gap-2">
+                <input type="hidden" name="soloStockBajo" value="@soloStockBajo.ToString().ToLower()" />
+
+                <input type="text"
+                       name="filtro"
+                       id="busqueda-inventario"
+                       value="@Model.FiltroActual"
+                       placeholder="Filtrar por producto o SKU..."
+                       oninput="filtrarInventario()"
+                       class="border border-slate-300 rounded-lg px-4 py-2 text-sm bg-white w-56 focus:outline-none focus:border-blue-500" />
+
+                <button type="submit"
+                        class="bg-slate-800 hover:bg-slate-700 text-white px-3.5 py-2 rounded-lg text-sm font-semibold cursor-pointer transition">
+                    Buscar
+                </button>
+
+                @if (!string.IsNullOrWhiteSpace(Model.FiltroActual) || soloStockBajo)
+                {
+                    <a asp-action="Index"
+                       class="text-xs font-medium text-slate-500 hover:text-slate-800 px-1 whitespace-nowrap">
+                        Limpiar
+                    </a>
+                }
+            </form>
+        </div>
     </div>
 
     <!-- Tabla de Inventario -->
@@ -47,54 +69,102 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 text-sm">
-                @foreach (var inv in Model)
+                @if (!Model.Items.Any())
                 {
-                    long prodId = inv.ProductoId ?? 0;
-                    long disponibleReal = inv.StockFisico - inv.Reservado;
-                    long stockMin = inv.Producto?.StockMinimo ?? 3;
-                    bool bajoStock = disponibleReal <= stockMin;
-
-                    string badgeClase = disponibleReal <= 0
-                        ? "bg-red-100 text-red-700"
-                        : bajoStock
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-emerald-100 text-emerald-700";
-
-                    <tr class="inv-row hover:bg-slate-50"
-                        data-nombre="@(inv.Producto?.Nombre.ToLower() ?? "")"
-                        data-sku="@(inv.Producto?.Sku.ToLower() ?? "")"
-                        data-bajostock="@(bajoStock ? "1" : "0")">
-                        <td class="p-4 font-mono text-xs text-slate-500">
-                            @inv.Producto?.Sku
-                        </td>
-                        <td class="p-4">
-                            <p class="font-semibold text-slate-800">@inv.Producto?.Nombre</p>
-                            <p class="text-xs text-slate-400">
-                                @inv.Producto?.Marca?.Nombre • @inv.Producto?.Categoria?.Nombre
-                            </p>
-                        </td>
-                        <td class="p-4 text-center font-semibold text-slate-700">
-                            @inv.StockFisico
-                        </td>
-                        <td class="p-4 text-center text-amber-600 font-medium">
-                            @inv.Reservado
-                        </td>
-                        <td class="p-4 text-center">
-                            <span class="px-2.5 py-1 rounded-full font-bold text-xs @badgeClase">
-                                @disponibleReal unid.
-                            </span>
-                        </td>
-                        <td class="p-4 text-center">
-                            <button type="button"
-                                    onclick="abrirModalEntrada(@prodId, '@(inv.Producto?.Sku)', '@(inv.Producto?.Nombre.Replace("'", "\\'"))')"
-                                    class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition">
-                                + Entrada Mercadería
-                            </button>
+                    <tr>
+                        <td colspan="6" class="p-8 text-center text-slate-500">
+                            No se encontraron productos en inventario con los filtros seleccionados.
                         </td>
                     </tr>
                 }
+                else
+                {
+                    @foreach (var inv in Model.Items)
+                    {
+                        long prodId = inv.ProductoId ?? 0;
+                        long disponibleReal = inv.StockFisico - inv.Reservado;
+                        long stockMin = inv.Producto?.StockMinimo ?? 3;
+                        bool bajoStock = disponibleReal <= stockMin;
+
+                        string badgeClase = disponibleReal <= 0
+                            ? "bg-red-100 text-red-700"
+                            : bajoStock
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-100 text-emerald-700";
+
+                        <tr class="inv-row hover:bg-slate-50">
+                            <td class="p-4 font-mono text-xs text-slate-500 whitespace-nowrap">
+                                @inv.Producto?.Sku
+                            </td>
+                            <td class="p-4 max-w-xs md:max-w-md">
+                                <p class="font-semibold text-slate-800">@inv.Producto?.Nombre</p>
+                                <p class="text-xs text-slate-400">
+                                    @inv.Producto?.Marca?.Nombre • @inv.Producto?.Categoria?.Nombre
+                                </p>
+                            </td>
+                            <td class="p-4 text-center font-semibold text-slate-700 whitespace-nowrap tabular-nums">
+                                @inv.StockFisico
+                            </td>
+                            <td class="p-4 text-center text-amber-600 font-medium whitespace-nowrap tabular-nums">
+                                @inv.Reservado
+                            </td>
+                            <td class="p-4 text-center whitespace-nowrap">
+                                <span class="px-2.5 py-1 rounded-full font-bold text-xs @badgeClase">
+                                    @disponibleReal unid.
+                                </span>
+                            </td>
+                            <td class="p-4 text-center whitespace-nowrap">
+                                <button type="button"
+                                        onclick="abrirModalEntrada(@prodId, '@(inv.Producto?.Sku)', '@(inv.Producto?.Nombre.Replace("'", "\\'"))')"
+                                        class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition whitespace-nowrap">
+                                    + Entrada Mercadería
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                }
             </tbody>
         </table>
+
+        <!-- Barra de Paginación -->
+        @if (Model.TotalRegistros > 0)
+        {
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-600">
+                <div>
+                    Mostrando página <span class="font-semibold text-slate-800">@Model.PaginaActual</span> de <span class="font-semibold text-slate-800">@Model.TotalPaginas</span>
+                    (<span class="font-semibold text-slate-800">@Model.TotalRegistros</span> productos en total)
+                </div>
+
+                <div class="flex items-center gap-1">
+                    <a asp-action="Index"
+                       asp-route-pagina="@(Model.PaginaActual - 1)"
+                       asp-route-filtro="@Model.FiltroActual"
+                       asp-route-soloStockBajo="@soloStockBajo"
+                       class="px-3 py-1.5 rounded border font-medium transition-colors @(Model.TienePaginaAnterior ? "bg-white text-slate-700 border-slate-300 hover:bg-slate-100" : "bg-slate-100 text-slate-400 border-slate-200 pointer-events-none")">
+                        Anterior
+                    </a>
+
+                    @for (int i = 1; i <= Model.TotalPaginas; i++)
+                    {
+                        <a asp-action="Index"
+                           asp-route-pagina="@i"
+                           asp-route-filtro="@Model.FiltroActual"
+                           asp-route-soloStockBajo="@soloStockBajo"
+                           class="px-3 py-1.5 rounded border font-medium transition-colors @(i == Model.PaginaActual ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100")">
+                            @i
+                        </a>
+                    }
+
+                    <a asp-action="Index"
+                       asp-route-pagina="@(Model.PaginaActual + 1)"
+                       asp-route-filtro="@Model.FiltroActual"
+                       asp-route-soloStockBajo="@soloStockBajo"
+                       class="px-3 py-1.5 rounded border font-medium transition-colors @(Model.TienePaginaSiguiente ? "bg-white text-slate-700 border-slate-300 hover:bg-slate-100" : "bg-slate-100 text-slate-400 border-slate-200 pointer-events-none")">
+                        Siguiente
+                    </a>
+                </div>
+            </div>
+        }
     </div>
     <!-- Modal de Entrada de Mercadería -->
     <div id="modal-entrada" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
@@ -168,7 +238,8 @@
 
 @section Scripts {
     <script>
-        let soloStockBajoActivo = false;
+        // @@ts-nocheck
+        let timeoutBusquedaInv = null;
 
         function abrirModalEntrada(prodId, sku, nombre) {
             document.getElementById('modal-prod-id').value = prodId;
@@ -183,31 +254,19 @@
             document.getElementById('modal-entrada').classList.add('hidden');
         }
 
-        function toggleStockBajo() {
-            soloStockBajoActivo = !soloStockBajoActivo;
-            const btn = document.getElementById('btn-stock-bajo');
-
-            if (soloStockBajoActivo) {
-                btn.className = 'px-3.5 py-2 rounded-lg text-sm font-semibold border transition cursor-pointer bg-amber-500 text-white border-amber-600';
-            } else {
-                btn.className = 'px-3.5 py-2 rounded-lg text-sm font-semibold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
-            }
-            filtrarInventario();
-        }
-
         function filtrarInventario() {
-            const texto = document.getElementById('busqueda-inventario').value.toLowerCase().trim();
-            document.querySelectorAll('.inv-row').forEach(row => {
-                const nombre = row.dataset.nombre || '';
-                const sku = row.dataset.sku || '';
-                const esBajo = row.dataset.bajostock === '1';
-
-                const coincideTexto = !texto || nombre.includes(texto) || sku.includes(texto);
-                const coincideBajo = !soloStockBajoActivo || esBajo;
-
-                row.classList.toggle('hidden', !(coincideTexto && coincideBajo));
-            });
+            clearTimeout(timeoutBusquedaInv);
+            timeoutBusquedaInv = setTimeout(() => {
+                document.getElementById('form-busqueda-inv').submit();
+            }, 500);
         }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const input = document.getElementById('busqueda-inventario');
+            if (input && input.value) {
+                input.focus();
+                input.setSelectionRange(input.value.length, input.value.length);
+            }
+        });
     </script>
 }
-

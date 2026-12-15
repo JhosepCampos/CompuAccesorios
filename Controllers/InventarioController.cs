@@ -19,8 +19,10 @@ namespace CompuAccesorios.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(string? filtro, bool soloStockBajo = false, int pagina = 1)
         {
+            int registrosPorPagina = 8;
+
             var productos = await _productoService.ListarActivosAsync();
             var inventarios = await _inventarioService.ListarTodosAsync();
 
@@ -46,8 +48,51 @@ namespace CompuAccesorios.Controllers
                 };
             }).ToList();
 
+            // 1. Contar el total global de productos con Stock Físico <= Stock Mínimo (para el botón amarillo)
+            ViewBag.StockBajoCount = listaCompleta.Count(i =>
+                (i.StockFisico - i.Reservado) <= (i.Producto?.StockMinimo ?? 3));
+            ViewBag.SoloStockBajo = soloStockBajo;
+
+            if (soloStockBajo)
+            {
+                listaCompleta = listaCompleta
+                    .Where(i => (i.StockFisico - i.Reservado) <= (i.Producto?.StockMinimo ?? 3))
+                    .ToList();
+            }
+
+            // 3. Aplicar búsqueda por nombre o SKU si existe texto
+            if (!string.IsNullOrWhiteSpace(filtro))
+            {
+                string term = filtro.Trim().ToLower();
+                listaCompleta = listaCompleta
+                    .Where(i => (i.Producto?.Nombre ?? "").ToLower().Contains(term) ||
+                                (i.Producto?.Sku ?? "").ToLower().Contains(term))
+                    .ToList();
+            }
+
+            // 4. Calcular paginación
+            int totalRegistros = listaCompleta.Count;
+            int totalPaginas = (int)Math.Ceiling(totalRegistros / (double)registrosPorPagina);
+
+            if (pagina < 1) pagina = 1;
+            if (pagina > totalPaginas && totalPaginas > 0) pagina = totalPaginas;
+
+            var itemsPaginados = listaCompleta
+                .Skip((pagina - 1) * registrosPorPagina)
+                .Take(registrosPorPagina)
+                .ToList();
+
+            var viewModel = new PaginacionDto<InventarioDto>
+            {
+                Items = itemsPaginados,
+                PaginaActual = pagina,
+                TotalPaginas = totalPaginas,
+                TotalRegistros = totalRegistros,
+                FiltroActual = filtro
+            };
+
             ViewBag.UsuarioNombre = HttpContext.Session.GetString("UsuarioNombre") ?? "Administrador";
-            return View(listaCompleta);
+            return View(viewModel);
         }
 
         [HttpGet]

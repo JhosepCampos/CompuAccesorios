@@ -1,4 +1,4 @@
-﻿@model List<CompuAccesorios.Models.Dtos.ProductoDto>
+﻿@model CompuAccesorios.Models.Dtos.PaginacionDto<CompuAccesorios.Models.Dtos.ProductoDto>
 @using CompuAccesorios.Models.Dtos
 @{
     ViewData["Title"] = "Mantenimiento de Productos";
@@ -6,8 +6,7 @@
     var marcas = ViewBag.Marcas as List<MarcaDto> ?? new List<MarcaDto>();
 }
 
-<div class="space-y-6">
-    <!-- Encabezado y Buscador -->
+<div class="space-y-6">    
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h2 class="text-2xl font-bold text-slate-800">
@@ -18,12 +17,29 @@
             </p>
         </div>
 
-        <div class="flex flex-wrap gap-3">
-            <input type="text"
-                   id="busqueda-prod-admin"
-                   placeholder="Buscar por nombre o SKU..."
-                   oninput="filtrarProductosAdmin()"
-                   class="border border-slate-300 rounded-lg px-4 py-2 text-sm bg-white w-56 focus:outline-none focus:border-blue-500" />
+        <div class="flex flex-wrap items-center gap-3">
+            <form id="form-busqueda-admin" asp-action="Todos" method="get" class="flex items-center gap-2">
+                <input type="text"
+                       name="filtro"
+                       id="busqueda-prod-admin"
+                       value="@Model.FiltroActual"
+                       placeholder="Buscar por nombre o SKU..."
+                       oninput="filtrarProductosAdmin()"
+                       class="border border-slate-300 rounded-lg px-4 py-2 text-sm bg-white w-56 focus:outline-none focus:border-blue-500" />
+
+                <button type="submit"
+                        class="bg-slate-800 hover:bg-slate-700 text-white px-3.5 py-2 rounded-lg text-sm font-semibold cursor-pointer transition">
+                    Buscar
+                </button>
+
+                @if (!string.IsNullOrWhiteSpace(Model.FiltroActual))
+                {
+                    <a asp-action="Todos"
+                       class="text-xs font-medium text-slate-500 hover:text-slate-800 px-1">
+                        Limpiar
+                    </a>
+                }
+            </form>
 
             <button type="button"
                     onclick="abrirModalNuevo()"
@@ -32,8 +48,7 @@
             </button>
         </div>
     </div>
-
-    <!-- Tabla de Productos -->
+    
     <div class="overflow-x-auto bg-white rounded-xl shadow-sm border border-slate-200">
         <table class="w-full text-left border-collapse">
             <thead class="bg-slate-800 text-white text-sm">
@@ -47,55 +62,101 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 text-sm">
-                @foreach (var prod in Model)
+                @if (!Model.Items.Any())
                 {
-                    long id = prod.Id ?? 0;
-                    <tr class="prod-admin-row @(prod.Activo ? "hover:bg-slate-50" : "bg-slate-100/70 opacity-75")"
-                        data-nombre="@prod.Nombre.ToLower()"
-                        data-sku="@prod.Sku.ToLower()">
-                        <td class="p-4 font-mono text-xs text-slate-500">@prod.Sku</td>
-                        <td class="p-4">
-                            <p class="font-semibold text-slate-800">@prod.Nombre</p>
-                            @if (!string.IsNullOrWhiteSpace(prod.Descripcion))
-                            {
-                                <p class="text-xs text-slate-400 line-clamp-1">@prod.Descripcion</p>
-                            }
-                        </td>
-                        <td class="p-4 text-xs text-slate-600">
-                            <p>@prod.Categoria?.Nombre</p>
-                            <p class="text-slate-400">@prod.Marca?.Nombre</p>
-                        </td>
-                        <td class="p-4 text-right font-bold text-slate-800">
-                            S/ @prod.Precio.ToString("N2")
-                        </td>
-                        <td class="p-4 text-center">
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold @(prod.Activo ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700")">
-                                @(prod.Activo ? "Activo" : "Inactivo")
-                            </span>
-                        </td>
-                        <td class="p-4 text-center space-x-2">
-                            <button type="button"
-                                    onclick="abrirModalEditar(@id, '@prod.Sku.Replace("'", "\\'")', '@prod.Nombre.Replace("'", "\\'")', '@((prod.Descripcion ?? "").Replace("'", "\\'").Replace("\r", "").Replace("\n", " "))', @(prod.Categoria?.Id ?? 0), @(prod.Marca?.Id ?? 0), '@prod.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture)', @prod.StockMinimo, '@((prod.Imagen ?? "general").Replace("'", "\\'"))', @(prod.Activo ? "true" : "false"))"
-                                    class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-semibold cursor-pointer">
-                                Editar
-                            </button>
-
-                            @if (prod.Activo)
-                            {
-                                <form asp-action="Desactivar" asp-route-id="@id" method="post" class="inline"
-                                      onsubmit="return confirm('¿Desactivar el producto &quot;@prod.Nombre&quot; (@prod.Sku)? Ya no aparecerá en el catálogo público.');">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit"
-                                            class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-semibold cursor-pointer">
-                                        Desactivar
-                                    </button>
-                                </form>
-                            }
+                    <tr>
+                        <td colspan="6" class="p-8 text-center text-slate-500">
+                            No se encontraron productos que coincidan con la búsqueda.
                         </td>
                     </tr>
                 }
+                else
+                {
+                    @foreach (var prod in Model.Items)
+                    {
+                        long id = prod.Id ?? 0;
+                        <tr class="prod-admin-row @(prod.Activo ? "hover:bg-slate-50" : "bg-slate-100/70 opacity-75")">
+                            <td class="p-4 font-mono text-xs text-slate-500 whitespace-nowrap">@prod.Sku</td>
+                            <td class="p-4 max-w-xs md:max-w-md">
+                                <p class="font-semibold text-slate-800">@prod.Nombre</p>
+                                @if (!string.IsNullOrWhiteSpace(prod.Descripcion))
+                                {
+                                    <p class="text-xs text-slate-400 line-clamp-1">@prod.Descripcion</p>
+                                }
+                            </td>
+                            <td class="p-4 text-xs text-slate-600 whitespace-nowrap">
+                                <p>@prod.Categoria?.Nombre</p>
+                                <p class="text-slate-400">@prod.Marca?.Nombre</p>
+                            </td>
+                            <td class="p-4 text-right font-bold text-slate-800 whitespace-nowrap tabular-nums">
+                                S/ @prod.Precio.ToString("N2")
+                            </td>
+                            <td class="p-4 text-center whitespace-nowrap">
+                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold @(prod.Activo ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700")">
+                                    @(prod.Activo ? "Activo" : "Inactivo")
+                                </span>
+                            </td>
+                            <td class="p-4 whitespace-nowrap">
+                                <div class="flex items-center justify-center gap-2">
+                                    <button type="button"
+                                            onclick="abrirModalEditar(@id, '@prod.Sku.Replace("'", "\\'")', '@prod.Nombre.Replace("'", "\\'")', '@((prod.Descripcion ?? "").Replace("'", "\\'").Replace("\r", "").Replace("\n", " "))', @(prod.Categoria?.Id ?? 0), @(prod.Marca?.Id ?? 0), '@prod.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture)', @prod.StockMinimo, '@((prod.Imagen ?? "general").Replace("'", "\\'"))', @(prod.Activo ? "true" : "false"))"
+                                            class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors">
+                                        Editar
+                                    </button>
+
+                                    @if (prod.Activo)
+                                    {
+                                        <form asp-action="Desactivar" asp-route-id="@id" method="post" class="m-0"
+                                              onsubmit="return confirm('¿Desactivar el producto &quot;@prod.Nombre&quot; (@prod.Sku)? Ya no aparecerá en el catálogo público.');">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit"
+                                                    class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors">
+                                                Desactivar
+                                            </button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
             </tbody>
-        </table>
+        </table>       
+        @if (Model.TotalRegistros > 0)
+        {
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-600">
+                <div>
+                    Mostrando página <span class="font-semibold text-slate-800">@Model.PaginaActual</span> de <span class="font-semibold text-slate-800">@Model.TotalPaginas</span>
+                    (<span class="font-semibold text-slate-800">@Model.TotalRegistros</span> productos en total)
+                </div>
+
+                <div class="flex items-center gap-1">
+                    <a asp-action="Todos"
+                       asp-route-pagina="@(Model.PaginaActual - 1)"
+                       asp-route-filtro="@Model.FiltroActual"
+                       class="px-3 py-1.5 rounded border font-medium transition-colors @(Model.TienePaginaAnterior ? "bg-white text-slate-700 border-slate-300 hover:bg-slate-100" : "bg-slate-100 text-slate-400 border-slate-200 pointer-events-none")">
+                        Anterior
+                    </a>
+
+                    @for (int i = 1; i <= Model.TotalPaginas; i++)
+                    {
+                        <a asp-action="Todos"
+                           asp-route-pagina="@i"
+                           asp-route-filtro="@Model.FiltroActual"
+                           class="px-3 py-1.5 rounded border font-medium transition-colors @(i == Model.PaginaActual ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100")">
+                            @i
+                        </a>
+                    }
+
+                    <a asp-action="Todos"
+                       asp-route-pagina="@(Model.PaginaActual + 1)"
+                       asp-route-filtro="@Model.FiltroActual"
+                       class="px-3 py-1.5 rounded border font-medium transition-colors @(Model.TienePaginaSiguiente ? "bg-white text-slate-700 border-slate-300 hover:bg-slate-100" : "bg-slate-100 text-slate-400 border-slate-200 pointer-events-none")">
+                        Siguiente
+                    </a>
+                </div>
+            </div>
+        }
     </div>
     <!-- Modal Crear / Editar Producto -->
     <div id="modal-producto" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
@@ -105,7 +166,9 @@
                     Nuevo Producto
                 </h3>
                 <button type="button" onclick="cerrarModalProducto()"
-                        class="text-slate-400 hover:text-slate-600 font-bold text-xl cursor-pointer">×</button>
+                        class="text-slate-400 hover:text-slate-600 font-bold text-xl cursor-pointer">
+                    ×
+                </button>
             </div>
 
             <form asp-action="Guardar" method="post" enctype="multipart/form-data" class="space-y-3"
@@ -162,6 +225,7 @@
                         </select>
                     </div>
                 </div>
+
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Stock Mínimo</label>
@@ -202,6 +266,7 @@
     <script>
         const defaultCatId = '@(categorias.FirstOrDefault()?.Id.ToString() ?? "")';
         const defaultMarcaId = '@(marcas.FirstOrDefault()?.Id.ToString() ?? "")';
+        let timeoutBusqueda = null;
 
         function abrirModalNuevo() {
             document.getElementById('modal-prod-titulo').textContent = 'Nuevo Producto';
@@ -240,12 +305,18 @@
         }
 
         function filtrarProductosAdmin() {
-            const q = document.getElementById('busqueda-prod-admin').value.toLowerCase().trim();
-            document.querySelectorAll('.prod-admin-row').forEach(row => {
-                const nombre = row.dataset.nombre || '';
-                const sku = row.dataset.sku || '';
-                row.classList.toggle('hidden', q && !nombre.includes(q) && !sku.includes(q));
-            });
+            clearTimeout(timeoutBusqueda);
+            timeoutBusqueda = setTimeout(() => {
+                document.getElementById('form-busqueda-admin').submit();
+            }, 500);
         }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const input = document.getElementById('busqueda-prod-admin');
+            if (input && input.value) {
+                input.focus();
+                input.setSelectionRange(input.value.length, input.value.length);
+            }
+        });
     </script>
 }
