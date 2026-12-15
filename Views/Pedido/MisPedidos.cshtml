@@ -36,8 +36,7 @@
                 long id = pedido.Id ?? 0;
                 bool puedeCancelar = pedido.Estado != "ENTREGADO" && pedido.Estado != "CANCELADO";
 
-                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                    <!-- Cabecera del Pedido -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">                    
                     <div class="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="space-y-1">
                             <div class="flex items-center gap-3">
@@ -77,19 +76,18 @@
 
                             @if (puedeCancelar)
                             {
-                                <form asp-action="CancelarCliente" asp-route-id="@id" method="post" class="inline"
-                                      onsubmit="return confirm('¿Estás seguro de cancelar el Pedido #@id? Se liberará el stock reservado.');">
+                                <form id="form-cancelar-@id" asp-action="CancelarCliente" asp-route-id="@id" method="post" class="inline m-0">
                                     @Html.AntiForgeryToken()
-                                    <button type="submit"
-                                            class="px-3 py-1.5 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg cursor-pointer">
+                                    <button type="button"
+                                            onclick="abrirModalCancelar(@id)"
+                                            class="px-3 py-1.5 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg cursor-pointer transition">
                                         Cancelar Pedido
                                     </button>
                                 </form>
                             }
                         </div>
                     </div>
-
-                    <!-- Desplegable de Detalles del Pedido -->
+                   
                     <div id="panel-detalles-@id" class="hidden bg-slate-50 border-t border-slate-200 p-4">
                         <p id="loading-detalles-@id" class="text-sm text-slate-500">Cargando productos...</p>
                         <div id="contenido-detalles-@id"></div>
@@ -98,12 +96,77 @@
             }
         </div>
     }
-</div>
+    <div id="modal-cancelar-pedido" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b pb-3">
+                <div class="flex items-center gap-2 text-red-600">
+                    <span class="text-xl">⚠️</span>
+                    <h3 class="text-lg font-bold text-slate-800">
+                        Cancelar Pedido
+                    </h3>
+                </div>
+                <button type="button"
+                        onclick="cerrarModalCancelar()"
+                        class="text-slate-400 hover:text-slate-600 font-bold text-xl cursor-pointer">
+                    ×
+                </button>
+            </div>
 
+            <div class="text-sm text-slate-600 space-y-2">
+                <p>
+                    ¿Estás seguro de cancelar el <strong id="modal-cancelar-numero" class="text-slate-800">Pedido #</strong>?
+                </p>
+                <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                    Esta acción no se puede deshacer y se liberará el stock reservado.
+                </p>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-3 border-t">
+                <button type="button"
+                        onclick="cerrarModalCancelar()"
+                        class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer transition">
+                    No, mantener pedido
+                </button>
+                <button type="button"
+                        id="btn-confirmar-cancelacion"
+                        onclick="confirmarCancelacion()"
+                        class="px-4 py-2 text-sm font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer transition">
+                    Sí, cancelar pedido
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 @section Scripts {
-    <script>
+    <script>     
         const detallesCache = {};
         const urlBaseDetalles = '@Url.Action("ObtenerDetallesJson", "Pedido")';
+        let pedidoIdACancelar = null;
+
+        function abrirModalCancelar(pedidoId) {
+            pedidoIdACancelar = pedidoId;
+            document.getElementById('modal-cancelar-numero').textContent = `Pedido #${pedidoId}`;
+            document.getElementById('modal-cancelar-pedido').classList.remove('hidden');
+        }
+
+        function cerrarModalCancelar() {
+            pedidoIdACancelar = null;
+            document.getElementById('modal-cancelar-pedido').classList.add('hidden');
+        }
+
+        function confirmarCancelacion() {
+            if (!pedidoIdACancelar) return;
+
+            const btn = document.getElementById('btn-confirmar-cancelacion');
+            btn.disabled = true;
+            btn.textContent = 'Cancelando...';
+            btn.className = 'px-4 py-2 text-sm font-semibold text-white bg-slate-400 rounded-lg cursor-not-allowed';
+
+            const form = document.getElementById(`form-cancelar-${pedidoIdACancelar}`);
+            if (form) {
+                form.submit();
+            }
+        }
 
         async function toggleDetalles(pedidoId) {
             const panel = document.getElementById(`panel-detalles-${pedidoId}`);
