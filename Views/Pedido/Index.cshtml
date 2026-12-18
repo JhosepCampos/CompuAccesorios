@@ -1,4 +1,4 @@
-﻿@model List<CompuAccesorios.Models.Dtos.PedidoDto>
+@model List<CompuAccesorios.Models.Dtos.PedidoDto>
 @{
     ViewData["Title"] = "Gestión de Pedidos (Despacho)";
 
@@ -131,6 +131,20 @@
                                 </button>
                             </form>
                         }
+
+                        @if (pedido.Estado != "ENTREGADO" && pedido.Estado != "CANCELADO")
+                        {
+                            <form id="form-cancelar-@id" asp-action="CambiarEstado" method="post" class="inline m-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@id" />
+                                <input type="hidden" name="estado" value="CANCELADO" />
+                                <button type="button"
+                                        onclick="abrirModalCancelar(@id)"
+                                        class="px-4 py-2 text-sm font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg transition cursor-pointer">
+                                    Cancelar
+                                </button>
+                            </form>
+                        }
                     </div>
                 </div>
 
@@ -142,12 +156,77 @@
             </div>
         }
     </div>
+
+    <!-- Modal Confirmar Cancelación -->
+    <div id="modal-cancelar-pedido" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b pb-3">
+                <h3 class="text-lg font-bold text-slate-800">
+                    Cancelar Pedido
+                </h3>
+                <button type="button"
+                        onclick="cerrarModalCancelar()"
+                        class="text-slate-400 hover:text-slate-600 font-bold text-xl cursor-pointer">
+                    ×
+                </button>
+            </div>
+
+            <div class="text-sm text-slate-600 space-y-2">
+                <p>
+                    ¿Estás seguro de cancelar el <strong id="modal-cancelar-numero" class="text-slate-800">Pedido #</strong>?
+                </p>
+                <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                    Esta acción no se puede deshacer y se liberará automáticamente el stock reservado.
+                </p>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-3 border-t">
+                <button type="button"
+                        onclick="cerrarModalCancelar()"
+                        class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer transition">
+                    No, mantener
+                </button>
+                <button type="button"
+                        id="btn-confirmar-cancelacion"
+                        onclick="confirmarCancelacion()"
+                        class="px-4 py-2 text-sm font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer transition">
+                    Sí, cancelar pedido
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 
 @section Scripts {
     <script>
         const itemsCache = {};
         const urlBaseDetalles = '@Url.Action("ObtenerDetallesJson", "Pedido")';
+        let pedidoIdACancelar = null;
+
+        function abrirModalCancelar(pedidoId) {
+            pedidoIdACancelar = pedidoId;
+            document.getElementById('modal-cancelar-numero').textContent = `Pedido #${pedidoId}`;
+            document.getElementById('modal-cancelar-pedido').classList.remove('hidden');
+        }
+
+        function cerrarModalCancelar() {
+            pedidoIdACancelar = null;
+            document.getElementById('modal-cancelar-pedido').classList.add('hidden');
+        }
+
+        function confirmarCancelacion() {
+            if (!pedidoIdACancelar) return;
+
+            const btn = document.getElementById('btn-confirmar-cancelacion');
+            btn.disabled = true;
+            btn.textContent = 'Cancelando...';
+            btn.className = 'px-4 py-2 text-sm font-semibold text-white bg-slate-400 rounded-lg cursor-not-allowed';
+
+            const form = document.getElementById(`form-cancelar-${pedidoIdACancelar}`);
+            if (form) {
+                form.submit();
+            }
+        }
 
         function filtrarPedidos() {
             const input = document.getElementById('busqueda-pedido');

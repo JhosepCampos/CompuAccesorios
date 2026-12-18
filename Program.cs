@@ -41,6 +41,7 @@ builder.Services.AddScoped<IVentaService, VentaService>();
 
 builder.Services.AddScoped<IMensajeChatRepository, MensajeChatRepository>();
 builder.Services.AddScoped<IMensajeChatService, MensajeChatService>();
+builder.Services.AddHostedService<PedidoVencimientoService>();
 
 //////////////////////////////////////
 

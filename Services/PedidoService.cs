@@ -1,4 +1,4 @@
-﻿using CompuAccesorios.Models.Dtos;
+using CompuAccesorios.Models.Dtos;
 using CompuAccesorios.Models.Entities;
 using CompuAccesorios.Repositories;
 using System.Transactions;
@@ -36,6 +36,8 @@ namespace CompuAccesorios.Services
             _movimientoRepository = movimientoRepository;
         }
 
+        private static readonly SemaphoreSlim _vencimientoLock = new(1, 1);
+
         public async Task<PedidoDto> ConfirmarPedidoAsync(PedidoDto pedidoDto, List<DetallePedidoDto> items)
         {
             long clienteId = pedidoDto.Cliente.Id ?? 0;
@@ -46,6 +48,8 @@ namespace CompuAccesorios.Services
             {
                 return MapearPedidoDto(existente);
             }
+
+            await CancelarPendientesVencidosAsync();
 
             using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
             {
@@ -131,111 +135,165 @@ namespace CompuAccesorios.Services
         }
     
         public async Task<PedidoDto> CambiarEstadoAsync(long pedidoId, string nuevoEstado, long usuarioId)
+        {
+            var pedidoPrevio = await _pedidoRepository.FindByIdAsync(pedidoId)
+                ?? throw new KeyNotFoundException($"Pedido inexistente con ID: {pedidoId}");
+
+            string estadoPrevio = pedidoPrevio.Estado.ToUpper();
+            string destinoSolicitado = nuevoEstado.ToUpper();
+
+            if (estadoPrevio == "PENDIENTE" && pedidoPrevio.Vence <= DateTime.Now && destinoSolicitado != "CANCELADO")
             {
-                using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
-                {
-                    var pedido = await _pedidoRepository.FindByIdAsync(pedidoId)
-                        ?? throw new KeyNotFoundException($"Pedido inexistente con ID: {pedidoId}");
-
-                    string actual = pedido.Estado.ToUpper();
-                    string destino = nuevoEstado.ToUpper();
-
-                    if (actual == "ENTREGADO" || actual == "CANCELADO")
-                    {
-                        throw new InvalidOperationException($"El pedido ya está en estado final: {actual}");
-                    }
-
-                    var detalles = await _detallePedidoRepository.FindByPedidoIdAsync(pedidoId);
-
-                    if (destino == "CANCELADO")
-                    {
-                        foreach (var d in detalles)
-                        {
-                            var inv = await _inventarioRepository.FindByIdConBloqueoAsync(d.ProductoId)
-                                ?? throw new KeyNotFoundException($"Inventario no encontrado para producto ID: {d.ProductoId}");
-
-                            inv.Reservado = Math.Max(0, inv.Reservado - d.Cantidad);
-                            await _inventarioRepository.SaveAsync(inv);
-                        }
-
-                        pedido.Estado = "CANCELADO";
-                        var cancelado = await _pedidoRepository.SaveAsync(pedido);
-                        scope.Complete();
-                        return MapearPedidoDto(cancelado);
-                    }
-
-                    bool transicionValida =
-                        (actual == "PENDIENTE" && destino == "EN_PREPARACION") ||
-                        (actual == "EN_PREPARACION" && destino == "LISTO_PARA_RECOGER") ||
-                        (actual == "LISTO_PARA_RECOGER" && destino == "ENTREGADO");
-
-                    if (!transicionValida)
-                    {
-                        throw new InvalidOperationException($"Transición no permitida: de {actual} a {destino}");
-                    }
-
-                    if (destino == "ENTREGADO")
-                    {
-                        var vendedor = await _usuarioRepository.FindByIdAsync(usuarioId)
-                            ?? throw new KeyNotFoundException("Vendedor no autorizado o no encontrado");
-
-                        var ventaEntity = new VentaEntity
-                        {
-                            PedidoId = pedido.Id,
-                            Pedido = pedido,
-                            ClienteId = pedido.ClienteId,
-                            Cliente = pedido.Cliente,
-                            VendedorId = vendedor.Id,
-                            Vendedor = vendedor,
-                            Tipo = "PEDIDO",
-                            Fecha = DateTime.Now,
-                            Total = pedido.Total
-                        };
-
-                        var ventaGuardada = await _ventaRepository.SaveAsync(ventaEntity);
-
-                        foreach (var d in detalles)
-                        {
-                            var inv = await _inventarioRepository.FindByIdConBloqueoAsync(d.ProductoId)
-                                ?? throw new KeyNotFoundException($"Inventario no encontrado para producto ID: {d.ProductoId}");
-
-                            inv.StockFisico -= d.Cantidad;
-                            inv.Reservado -= d.Cantidad;
-                            await _inventarioRepository.SaveAsync(inv);
-
-                            var mov = new MovimientoInventarioEntity
-                            {
-                                ProductoId = d.ProductoId,
-                                Producto = d.Producto,
-                                UsuarioId = vendedor.Id,
-                                Usuario = vendedor,
-                                Tipo = "SALIDA",
-                                Cantidad = d.Cantidad,
-                                Motivo = $"Entrega de pedido #{pedido.Id}",
-                                Fecha = DateTime.Now
-                            };
-                            await _movimientoRepository.SaveAsync(mov);
-
-                            var dv = new DetalleVentaEntity
-                            {
-                                VentaId = ventaGuardada.Id,
-                                Venta = ventaGuardada,
-                                ProductoId = d.ProductoId,
-                                Producto = d.Producto,
-                                Cantidad = d.Cantidad,
-                                Precio = d.Precio
-                            };
-                            await _detalleVentaRepository.SaveAsync(dv);
-                        }
-                    }
-
-                    pedido.Estado = destino;
-                    var actualizado = await _pedidoRepository.SaveAsync(pedido);
-
-                    scope.Complete();
-                    return MapearPedidoDto(actualizado);
-                }
+                await CancelarPendientesVencidosAsync();
+                throw new InvalidOperationException($"El pedido #{pedidoId} superó el plazo de 48 horas y fue cancelado automáticamente.");
             }
+
+            using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+            {
+                var pedido = await _pedidoRepository.FindByIdAsync(pedidoId)
+                    ?? throw new KeyNotFoundException($"Pedido inexistente con ID: {pedidoId}");
+
+                string actual = pedido.Estado.ToUpper();
+                string destino = destinoSolicitado;
+
+                if (actual == "ENTREGADO" || actual == "CANCELADO")
+                {
+                    throw new InvalidOperationException($"El pedido ya está en estado final: {actual}");
+                }
+
+                if (destino == "CANCELADO")
+                {
+                    var cancelado = await CancelarPedidoConStockAsync(pedido);
+                    scope.Complete();
+                    return MapearPedidoDto(cancelado);
+                }
+
+                var detalles = await _detallePedidoRepository.FindByPedidoIdAsync(pedidoId);
+
+                bool transicionValida =
+                    (actual == "PENDIENTE" && destino == "EN_PREPARACION") ||
+                    (actual == "EN_PREPARACION" && destino == "LISTO_PARA_RECOGER") ||
+                    (actual == "LISTO_PARA_RECOGER" && destino == "ENTREGADO");
+
+                if (!transicionValida)
+                {
+                    throw new InvalidOperationException($"Transición no permitida: de {actual} a {destino}");
+                }
+
+                if (destino == "ENTREGADO")
+                {
+                    var vendedor = await _usuarioRepository.FindByIdAsync(usuarioId)
+                        ?? throw new KeyNotFoundException("Vendedor no autorizado o no encontrado");
+
+                    var ventaEntity = new VentaEntity
+                    {
+                        PedidoId = pedido.Id,
+                        Pedido = pedido,
+                        ClienteId = pedido.ClienteId,
+                        Cliente = pedido.Cliente,
+                        VendedorId = vendedor.Id,
+                        Vendedor = vendedor,
+                        Tipo = "PEDIDO",
+                        Fecha = DateTime.Now,
+                        Total = pedido.Total
+                    };
+
+                    var ventaGuardada = await _ventaRepository.SaveAsync(ventaEntity);
+
+                    foreach (var d in detalles)
+                    {
+                        var inv = await _inventarioRepository.FindByIdConBloqueoAsync(d.ProductoId)
+                            ?? throw new KeyNotFoundException($"Inventario no encontrado para producto ID: {d.ProductoId}");
+
+                        inv.StockFisico -= d.Cantidad;
+                        inv.Reservado -= d.Cantidad;
+                        await _inventarioRepository.SaveAsync(inv);
+
+                        var mov = new MovimientoInventarioEntity
+                        {
+                            ProductoId = d.ProductoId,
+                            Producto = d.Producto,
+                            UsuarioId = vendedor.Id,
+                            Usuario = vendedor,
+                            Tipo = "SALIDA",
+                            Cantidad = d.Cantidad,
+                            Motivo = $"Entrega de pedido #{pedido.Id}",
+                            Fecha = DateTime.Now
+                        };
+                        await _movimientoRepository.SaveAsync(mov);
+
+                        var dv = new DetalleVentaEntity
+                        {
+                            VentaId = ventaGuardada.Id,
+                            Venta = ventaGuardada,
+                            ProductoId = d.ProductoId,
+                            Producto = d.Producto,
+                            Cantidad = d.Cantidad,
+                            Precio = d.Precio
+                        };
+                        await _detalleVentaRepository.SaveAsync(dv);
+                    }
+                }
+
+                pedido.Estado = destino;
+                var actualizado = await _pedidoRepository.SaveAsync(pedido);
+
+                scope.Complete();
+                return MapearPedidoDto(actualizado);
+            }
+        }
+
+        public async Task<int> CancelarPendientesVencidosAsync()
+        {
+            await _vencimientoLock.WaitAsync();
+            try
+            {
+                var pedidos = await _pedidoRepository.FindAllOrderByIdDescAsync();
+                DateTime ahora = DateTime.Now;
+                var vencidos = pedidos
+                    .Where(p => p.Estado.Equals("PENDIENTE", StringComparison.OrdinalIgnoreCase) && p.Vence <= ahora)
+                    .ToList();
+
+                int cancelados = 0;
+                foreach (var item in vencidos)
+                {
+                    using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+                    {
+                        var actual = await _pedidoRepository.FindByIdAsync(item.Id);
+                        if (actual != null &&
+                            actual.Estado.Equals("PENDIENTE", StringComparison.OrdinalIgnoreCase) &&
+                            actual.Vence <= DateTime.Now)
+                        {
+                            await CancelarPedidoConStockAsync(actual);
+                            scope.Complete();
+                            cancelados++;
+                        }
+                    }
+                }
+
+                return cancelados;
+            }
+            finally
+            {
+                _vencimientoLock.Release();
+            }
+        }
+
+        private async Task<PedidoEntity> CancelarPedidoConStockAsync(PedidoEntity pedido)
+        {
+            var detalles = await _detallePedidoRepository.FindByPedidoIdAsync(pedido.Id);
+            foreach (var d in detalles)
+            {
+                var inv = await _inventarioRepository.FindByIdConBloqueoAsync(d.ProductoId)
+                    ?? throw new KeyNotFoundException($"Inventario no encontrado para producto ID: {d.ProductoId}");
+
+                inv.Reservado = Math.Max(0, inv.Reservado - d.Cantidad);
+                await _inventarioRepository.SaveAsync(inv);
+            }
+
+            pedido.Estado = "CANCELADO";
+            return await _pedidoRepository.SaveAsync(pedido);
+        }
 
         public async Task<PedidoDto> ObtenerPorIdAsync(long id)
         {
@@ -247,6 +305,7 @@ namespace CompuAccesorios.Services
 
         public async Task<List<PedidoDto>> ListarPorClienteAsync(long clienteId)
         {
+            await CancelarPendientesVencidosAsync();
             var lista = await _pedidoRepository.FindByClienteIdOrderByIdDescAsync(clienteId);
             return lista.Select(MapearPedidoDto).ToList();
         }
@@ -273,6 +332,7 @@ namespace CompuAccesorios.Services
 
         public async Task<List<PedidoDto>> ListarTodosAsync()
         {
+            await CancelarPendientesVencidosAsync();
             var lista = await _pedidoRepository.FindAllOrderByIdDescAsync();
             return lista.Select(MapearPedidoDto).ToList();
         }

@@ -1,4 +1,4 @@
-﻿using CompuAccesorios.Filters;
+using CompuAccesorios.Filters;
 using CompuAccesorios.Models.Dtos;
 using CompuAccesorios.Services;
 using Microsoft.AspNetCore.Http;
@@ -116,6 +116,10 @@ namespace CompuAccesorios.Controllers
                 if (estado.Equals("ENTREGADO", StringComparison.OrdinalIgnoreCase))
                 {
                     TempData["Exito"] = $"¡Pedido #{id} ENTREGADO! Stock descontado y venta generada automáticamente.";
+                }
+                else if (estado.Equals("CANCELADO", StringComparison.OrdinalIgnoreCase))
+                {
+                    TempData["Exito"] = $"Pedido #{id} cancelado. El stock reservado ha sido liberado.";
                 }
                 else
                 {
