@@ -1,0 +1,26 @@
+info:
+  name: "01 - Listar inventario"
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseURL}}/Inventario/Index"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Solo ADMINISTRADOR."

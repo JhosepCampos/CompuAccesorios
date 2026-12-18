@@ -1,0 +1,98 @@
+name: Local
+variables:
+  - name: baseURL
+    value: https://localhost:7199
+    description: Base HTTPS del proyecto original.
+  - name: antiForgeryToken
+    value: ""
+    description: Se genera automáticamente al ejecutar Obtener formulario Login.
+  - name: adminEmail
+    value: administrador@compuaccesorios.com
+    description: ""
+  - name: adminPassword
+    value: "123456"
+    description: ""
+  - name: vendedorEmail
+    value: vendedor@compuaccesorios.com
+    description: ""
+  - name: vendedorPassword
+    value: "123456"
+    description: ""
+  - name: clientEmail
+    value: cliente@compuaccesorios.com
+    description: ""
+  - name: clientPassword
+    value: "123456"
+    description: ""
+  - name: invalidEmail
+    value: "no-existe-bruno@example.com"
+    description: ""
+  - name: invalidPassword
+    value: "ClaveIncorrecta-123"
+    description: ""
+  - name: userId
+    value: "1"
+    description: ""
+  - name: roleId
+    value: "3"
+    description: ""
+  - name: newUserName
+    value: "Usuario Prueba Bruno"
+    description: ""
+  - name: newUserEmail
+    value: "bruno.usuario.prueba@example.com"
+    description: ""
+  - name: newUserPassword
+    value: "Cambiar123"
+    description: ""
+  - name: newRoleName
+    value: "ROL_BRUNO_PRUEBA"
+    description: ""
+  - name: newCategoryName
+    value: "CATEGORIA_BRUNO_PRUEBA"
+    description: ""
+  - name: newBrandName
+    value: "MARCA_BRUNO_PRUEBA"
+    description: ""
+  - name: productId
+    value: "1"
+    description: ""
+  - name: productIdToDeactivate
+    value: "999999"
+    description: ""
+  - name: newProductSku
+    value: "BRU-TEST-001"
+    description: ""
+  - name: newProductName
+    value: "Producto prueba Bruno"
+    description: ""
+  - name: categoryId
+    value: "1"
+    description: ""
+  - name: brandId
+    value: "1"
+    description: ""
+  - name: productSearch
+    value: "teclado"
+    description: ""
+  - name: orderId
+    value: "1"
+    description: ""
+  - name: orderIdToDeliver
+    value: "999999"
+    description: ""
+  - name: orderIdToCancel
+    value: "999998"
+    description: ""
+  - name: saleId
+    value: "1"
+    description: ""
+  - name: dateFrom
+    value: "2026-01-01"
+    description: ""
+  - name: dateTo
+    value: "2026-12-31"
+    description: ""
+  - name: quantity
+    value: "1"
+    description: ""

@@ -1,0 +1,33 @@
+info:
+  name: "07 - Crear marca"
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseURL}}/Categoria/CrearMarca"
+  body:
+    type: form-urlencoded
+    data:
+      - name: nombre
+        value: "{{newBrandName}}"
+      - name: __RequestVerificationToken
+        value: "{{antiForgeryToken}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Ruta real de creación de marca en CategoriaController. Solo ADMINISTRADOR."

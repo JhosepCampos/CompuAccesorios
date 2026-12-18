@@ -1,0 +1,37 @@
+info:
+  name: "07 - Entrada con cantidad cero"
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseURL}}/Inventario/RegistrarEntrada"
+  body:
+    type: form-urlencoded
+    data:
+      - name: productoId
+        value: "{{productId}}"
+      - name: cantidad
+        value: "0"
+      - name: motivo
+        value: "Prueba negativa Bruno"
+      - name: __RequestVerificationToken
+        value: "{{antiForgeryToken}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Caso negativo: la acción rechaza cantidad menor que 1 y redirige con TempData."

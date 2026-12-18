@@ -1,0 +1,42 @@
+info:
+  name: "05 - Confirmar pedido con producto inexistente"
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseURL}}/Pedido/Confirmar"
+  body:
+    type: json
+    json:
+      {
+            "pedido": {
+                  "token": "bruno-invalid-order"
+            },
+            "items": [
+                  {
+                        "producto": {
+                              "id": 999999999
+                        },
+                        "cantidad": 1
+                  }
+            ]
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([400, 401]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Requiere sesión CLIENTE para validar el error de negocio; no debe crear pedido."

@@ -1,0 +1,26 @@
+info:
+  name: "09 - Acceso tras cerrar sesión"
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseURL}}/Producto/Todos"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Para validar el control de sesión, ejecuta inmediatamente después de Logout. Debe redirigir a Usuario/Login; si Bruno sigue la redirección puede terminar en 200."

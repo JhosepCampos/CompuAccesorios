@@ -1,0 +1,33 @@
+info:
+  name: "02 - Crear categoría"
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseURL}}/Categoria/CrearCategoria"
+  body:
+    type: form-urlencoded
+    data:
+      - name: nombre
+        value: "{{newCategoryName}}"
+      - name: __RequestVerificationToken
+        value: "{{antiForgeryToken}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Solo ADMINISTRADOR. Nombre único y token vigente."

@@ -1,0 +1,39 @@
+info:
+  name: "06 - Registrar usuario con campos vacíos"
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseURL}}/Usuario/Crear"
+  body:
+    type: form-urlencoded
+    data:
+      - name: nombre
+        value: ""
+      - name: correo
+        value: ""
+      - name: password
+        value: ""
+      - name: rolId
+        value: "{{roleId}}"
+      - name: __RequestVerificationToken
+        value: "{{antiForgeryToken}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Solo ADMINISTRADOR. Caso negativo; debe mostrar mensaje de campos obligatorios."

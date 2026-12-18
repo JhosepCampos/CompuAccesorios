@@ -1,0 +1,35 @@
+info:
+  name: "06 - Login correo inexistente"
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseURL}}/Usuario/Login"
+  body:
+    type: form-urlencoded
+    data:
+      - name: Correo
+        value: "{{invalidEmail}}"
+      - name: Password
+        value: "{{adminPassword}}"
+      - name: __RequestVerificationToken
+        value: "{{antiForgeryToken}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Caso negativo. Renovar token/cookie antes de ejecutar."

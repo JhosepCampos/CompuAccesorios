@@ -1,0 +1,25 @@
+info:
+  name: 02 - Login administrador
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseURL}}/Usuario/Login"
+  body:
+    type: form-urlencoded
+    data:
+      - name: Correo
+        value: "{{adminEmail}}"
+      - name: Password
+        value: "{{adminPassword}}"
+      - name: __RequestVerificationToken
+        value: "{{antiForgeryToken}}"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

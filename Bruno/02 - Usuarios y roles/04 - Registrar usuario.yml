@@ -1,0 +1,39 @@
+info:
+  name: "04 - Registrar usuario"
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseURL}}/Usuario/Crear"
+  body:
+    type: form-urlencoded
+    data:
+      - name: nombre
+        value: "{{newUserName}}"
+      - name: correo
+        value: "{{newUserEmail}}"
+      - name: password
+        value: "{{newUserPassword}}"
+      - name: rolId
+        value: "{{roleId}}"
+      - name: __RequestVerificationToken
+        value: "{{antiForgeryToken}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Solo ADMINISTRADOR. Ejecutar GET /Usuario/Crear y renovar token/cookie. Correo único y rolId existente."

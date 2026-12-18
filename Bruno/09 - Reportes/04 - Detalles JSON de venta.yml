@@ -1,0 +1,26 @@
+info:
+  name: "04 - Detalles JSON de venta"
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseURL}}/Venta/ObtenerDetallesJson?id={{saleId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302, 404]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Solo ADMINISTRADOR; usar venta existente."

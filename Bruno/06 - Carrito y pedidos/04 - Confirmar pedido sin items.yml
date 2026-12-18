@@ -1,0 +1,33 @@
+info:
+  name: "04 - Confirmar pedido sin items"
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseURL}}/Pedido/Confirmar"
+  body:
+    type: json
+    json:
+      {
+            "pedido": {},
+            "items": []
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([400, 401]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Caso negativo. Con sesión cliente se espera 400; sin sesión puede responder 401."

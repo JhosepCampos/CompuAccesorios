@@ -1,0 +1,41 @@
+info:
+  name: "04 - Venta con efectivo cero"
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseURL}}/Venta/Mostrador"
+  body:
+    type: json
+    json:
+      {
+            "vendedorId": null,
+            "efectivoRecibido": 0,
+            "items": [
+                  {
+                        "producto": {
+                              "id": "{{productId}}"
+                        },
+                        "cantidad": 1
+                  }
+            ]
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([400, 401]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Caso negativo; DTO requiere efectivo mayor que cero."

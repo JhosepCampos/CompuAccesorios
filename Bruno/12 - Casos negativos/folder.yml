@@ -1,0 +1,7 @@
+info:
+  name: "12 - Casos negativos"
+  type: folder
+  seq: 12
+
+request:
+  auth: inherit

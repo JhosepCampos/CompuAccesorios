@@ -1,0 +1,47 @@
+info:
+  name: "05 - Guardar producto nuevo"
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseURL}}/Producto/Guardar"
+  body:
+    type: form-urlencoded
+    data:
+      - name: sku
+        value: "{{newProductSku}}"
+      - name: nombre
+        value: "{{newProductName}}"
+      - name: descripcion
+        value: "Producto creado desde Bruno"
+      - name: categoriaId
+        value: "{{categoryId}}"
+      - name: marcaId
+        value: "{{brandId}}"
+      - name: precio
+        value: "99.90"
+      - name: stockMinimo
+        value: "3"
+      - name: imagenActual
+        value: "general"
+      - name: __RequestVerificationToken
+        value: "{{antiForgeryToken}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Solo ADMINISTRADOR. Requiere SKU único, categoryId y brandId existentes. Renovar token."

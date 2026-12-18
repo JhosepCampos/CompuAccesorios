@@ -1,0 +1,41 @@
+info:
+  name: "05 - Venta con cantidad excesiva"
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseURL}}/Venta/Mostrador"
+  body:
+    type: json
+    json:
+      {
+            "vendedorId": null,
+            "efectivoRecibido": 999999,
+            "items": [
+                  {
+                        "producto": {
+                              "id": "{{productId}}"
+                        },
+                        "cantidad": 999999
+                  }
+            ]
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([400, 401]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Caso negativo; no debe registrar venta si el stock es insuficiente."

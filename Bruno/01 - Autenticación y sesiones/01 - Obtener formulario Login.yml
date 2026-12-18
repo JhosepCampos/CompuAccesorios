@@ -1,0 +1,43 @@
+info:
+  name: 01 - Obtener formulario Login
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseURL}}/Usuario/Login"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const html = res.getBody().toString();
+
+        // Buscar el campo antifalsificación
+        const input = html.match(
+          /<input\b(?=[^>]*\bname=["']__RequestVerificationToken["'])[^>]*>/i
+        );
+
+        if (!input) {
+          throw new Error("No se encontró el token antifalsificación en el formulario.");
+        }
+
+        // Extraer el valor del atributo value
+        const match = input[0].match(/\bvalue=["']([^"']+)["']/i);
+
+        if (!match || !match[1]) {
+          throw new Error("No se pudo extraer el valor del token.");
+        }
+
+        // Guardar el token como variable temporal
+        bru.setVar("antiForgeryToken", match[1]);
+
+        console.log("Token antifalsificación obtenido correctamente.");
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,31 @@
+info:
+  name: "10 - Producto desactivar sin token"
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseURL}}/Producto/Desactivar"
+  body:
+    type: form-urlencoded
+    data:
+      - name: id
+        value: "{{productIdToDeactivate}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([400, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Prueba antifalsificación: sin __RequestVerificationToken debe rechazarse antes de modificar datos. Ejecutar con sesión admin."

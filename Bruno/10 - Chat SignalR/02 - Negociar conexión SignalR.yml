@@ -1,0 +1,26 @@
+info:
+  name: "02 - Negociar conexión SignalR"
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseURL}}/chatHub/negotiate?negotiateVersion=1"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 401, 404]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Prueba preliminar del endpoint de negociación. La conversación completa del Hub requiere cliente SignalR; Bruno HTTP no valida por sí solo EnviarMensaje/RecibirMensaje."

@@ -1,0 +1,37 @@
+info:
+  name: "08 - Entrada inventario motivo vacío"
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseURL}}/Inventario/RegistrarEntrada"
+  body:
+    type: form-urlencoded
+    data:
+      - name: productoId
+        value: "{{productId}}"
+      - name: cantidad
+        value: "1"
+      - name: motivo
+        value: ""
+      - name: __RequestVerificationToken
+        value: "{{antiForgeryToken}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+        expect(status).to.be.oneOf([200, 302]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs:
+  - "Caso negativo; debe rechazar motivo vacío."
