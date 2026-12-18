@@ -1,4 +1,4 @@
-﻿@using CompuAccesorios.Models.Dtos
+@using CompuAccesorios.Models.Dtos
 @{
     ViewData["Title"] = "Categorías y Marcas";
     var categorias = ViewBag.Categorias as List<CategoriaDto> ?? new List<CategoriaDto>();
@@ -42,13 +42,14 @@
                             <th class="p-3 w-16">ID</th>
                             <th class="p-3">Nombre</th>
                             <th class="p-3 text-center">Estado</th>
+                            <th class="p-3 text-center">Acciones</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200">
                         @if (categorias.Count == 0)
                         {
                             <tr>
-                                <td colspan="3" class="p-4 text-center text-slate-400">
+                                <td colspan="4" class="p-4 text-center text-slate-400">
                                     No hay categorías registradas.
                                 </td>
                             </tr>
@@ -57,13 +58,38 @@
                         {
                             @foreach (var cat in categorias)
                             {
-                                <tr class="hover:bg-slate-50">
-                                    <td class="p-3 font-mono text-xs text-slate-500">@cat.Id</td>
+                                long id = cat.Id ?? 0;
+                                <tr class="@(cat.Activo ? "hover:bg-slate-50" : "bg-slate-100/70 opacity-75")">
+                                    <td class="p-3 font-mono text-xs text-slate-500">@id</td>
                                     <td class="p-3 font-medium text-slate-800">@cat.Nombre</td>
-                                    <td class="p-3 text-center">
-                                        <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
+                                    <td class="p-3 text-center whitespace-nowrap">
+                                        <span class="px-2 py-0.5 rounded-full text-xs font-semibold @(cat.Activo ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700")">
                                             @(cat.Activo ? "Activa" : "Inactiva")
                                         </span>
+                                    </td>
+                                    <td class="p-3 whitespace-nowrap">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <button type="button"
+                                                    data-id="@id"
+                                                    data-nombre="@cat.Nombre"
+                                                    data-activo="@(cat.Activo ? "true" : "false")"
+                                                    onclick="abrirModalEditarCategoria(this)"
+                                                    class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors">
+                                                Editar
+                                            </button>
+
+                                            @if (cat.Activo)
+                                            {
+                                                <form asp-action="DesactivarCategoria" asp-route-id="@id" method="post" class="m-0"
+                                                      onsubmit="return confirm('¿Desactivar la categoría &quot;@cat.Nombre&quot;?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <button type="submit"
+                                                            class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors">
+                                                        Desactivar
+                                                    </button>
+                                                </form>
+                                            }
+                                        </div>
                                     </td>
                                 </tr>
                             }
@@ -99,13 +125,14 @@
                             <th class="p-3 w-16">ID</th>
                             <th class="p-3">Nombre</th>
                             <th class="p-3 text-center">Estado</th>
+                            <th class="p-3 text-center">Acciones</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200">
                         @if (marcas.Count == 0)
                         {
                             <tr>
-                                <td colspan="3" class="p-4 text-center text-slate-400">
+                                <td colspan="4" class="p-4 text-center text-slate-400">
                                     No hay marcas registradas.
                                 </td>
                             </tr>
@@ -114,13 +141,38 @@
                         {
                             @foreach (var marca in marcas)
                             {
-                                <tr class="hover:bg-slate-50">
-                                    <td class="p-3 font-mono text-xs text-slate-500">@marca.Id</td>
+                                long id = marca.Id ?? 0;
+                                <tr class="@(marca.Activo ? "hover:bg-slate-50" : "bg-slate-100/70 opacity-75")">
+                                    <td class="p-3 font-mono text-xs text-slate-500">@id</td>
                                     <td class="p-3 font-medium text-slate-800">@marca.Nombre</td>
-                                    <td class="p-3 text-center">
-                                        <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
+                                    <td class="p-3 text-center whitespace-nowrap">
+                                        <span class="px-2 py-0.5 rounded-full text-xs font-semibold @(marca.Activo ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700")">
                                             @(marca.Activo ? "Activa" : "Inactiva")
                                         </span>
+                                    </td>
+                                    <td class="p-3 whitespace-nowrap">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <button type="button"
+                                                    data-id="@id"
+                                                    data-nombre="@marca.Nombre"
+                                                    data-activo="@(marca.Activo ? "true" : "false")"
+                                                    onclick="abrirModalEditarMarca(this)"
+                                                    class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors">
+                                                Editar
+                                            </button>
+
+                                            @if (marca.Activo)
+                                            {
+                                                <form asp-action="DesactivarMarca" asp-route-id="@id" method="post" class="m-0"
+                                                      onsubmit="return confirm('¿Desactivar la marca &quot;@marca.Nombre&quot;?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <button type="submit"
+                                                            class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors">
+                                                        Desactivar
+                                                    </button>
+                                                </form>
+                                            }
+                                        </div>
                                     </td>
                                 </tr>
                             }
@@ -130,4 +182,101 @@
             </div>
         </div>
     </div>
+
+    <!-- Modal Editar Categoría / Marca -->
+    <div id="modal-catalogo" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b pb-3">
+                <h3 id="modal-catalogo-titulo" class="text-lg font-bold text-slate-800">
+                    Editar Registro
+                </h3>
+                <button type="button" onclick="cerrarModalCatalogo()"
+                        class="text-slate-400 hover:text-slate-600 font-bold text-xl cursor-pointer">
+                    ×
+                </button>
+            </div>
+
+            <form id="form-modal-catalogo" method="post" class="space-y-4"
+                  onsubmit="const b = this.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Guardando...'; b.className = 'px-4 py-2 text-sm font-semibold text-white rounded-lg bg-slate-400 cursor-not-allowed';">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="catalogo-id" value="" />
+
+                <div>
+                    <label id="catalogo-nombre-label" class="block text-xs font-semibold text-slate-700 mb-1">
+                        Nombre *
+                    </label>
+                    <input type="text"
+                           name="nombre"
+                           id="catalogo-nombre"
+                           required
+                           maxlength="100"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+                </div>
+
+                <div class="flex items-center gap-2 pt-1">
+                    <input id="catalogo-activo" name="activo" type="checkbox" value="true" class="w-4 h-4" />
+                    <label for="catalogo-activo" id="catalogo-activo-label" class="text-xs font-medium text-slate-700">
+                        Registro Activo
+                    </label>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-3 border-t">
+                    <button type="button" onclick="cerrarModalCatalogo()"
+                            class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 text-sm font-semibold text-white rounded-lg cursor-pointer bg-blue-600 hover:bg-blue-700">
+                        Guardar Cambios
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
+
+@section Scripts {
+    <script>
+        const urlGuardarCategoria = '@Url.Action("GuardarCategoria", "Categoria")';
+        const urlGuardarMarca = '@Url.Action("GuardarMarca", "Categoria")';
+
+        function abrirModalEditarCategoria(btn) {
+            abrirModalCatalogo({
+                titulo: 'Editar Categoría',
+                actionUrl: urlGuardarCategoria,
+                labelNombre: 'Nombre de la Categoría *',
+                labelActivo: 'Categoría Activa (disponible en catálogo)',
+                id: btn.dataset.id,
+                nombre: btn.dataset.nombre,
+                activo: btn.dataset.activo === 'true'
+            });
+        }
+
+        function abrirModalEditarMarca(btn) {
+            abrirModalCatalogo({
+                titulo: 'Editar Marca',
+                actionUrl: urlGuardarMarca,
+                labelNombre: 'Nombre de la Marca *',
+                labelActivo: 'Marca Activa (disponible en catálogo)',
+                id: btn.dataset.id,
+                nombre: btn.dataset.nombre,
+                activo: btn.dataset.activo === 'true'
+            });
+        }
+
+        function abrirModalCatalogo(config) {
+            document.getElementById('modal-catalogo-titulo').textContent = config.titulo;
+            document.getElementById('form-modal-catalogo').action = config.actionUrl;
+            document.getElementById('catalogo-nombre-label').textContent = config.labelNombre;
+            document.getElementById('catalogo-activo-label').textContent = config.labelActivo;
+            document.getElementById('catalogo-id').value = config.id;
+            document.getElementById('catalogo-nombre').value = config.nombre;
+            document.getElementById('catalogo-activo').checked = config.activo;
+            document.getElementById('modal-catalogo').classList.remove('hidden');
+        }
+
+        function cerrarModalCatalogo() {
+            document.getElementById('modal-catalogo').classList.add('hidden');
+        }
+    </script>
+}

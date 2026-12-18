@@ -1,4 +1,4 @@
-﻿using CompuAccesorios.Models.Dtos;
+using CompuAccesorios.Models.Dtos;
 using CompuAccesorios.Models.Entities;
 using CompuAccesorios.Repositories;
 
@@ -17,9 +17,28 @@ namespace CompuAccesorios.Services
 
         public async Task<UsuarioDto> GuardarAsync(UsuarioDto dto)
         {
-            if (dto.Id == null && await _usuarioRepository.ExistsByCorreoAsync(dto.Correo))
+            string nombre = dto.Nombre?.Trim() ?? string.Empty;
+            string correo = dto.Correo?.Trim() ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(nombre) || string.IsNullOrWhiteSpace(correo))
             {
-                throw new InvalidOperationException($"El correo {dto.Correo} ya está registrado.");
+                throw new ArgumentException("El nombre y el correo electrónico son obligatorios.");
+            }
+
+            if (dto.Id == null && string.IsNullOrWhiteSpace(dto.Password))
+            {
+                throw new ArgumentException("La contraseña es obligatoria para nuevos usuarios.");
+            }
+
+            if (dto.Id.HasValue && await _usuarioRepository.FindByIdAsync(dto.Id.Value) == null)
+            {
+                throw new KeyNotFoundException($"Usuario no encontrado con ID: {dto.Id}");
+            }
+
+            var existente = await _usuarioRepository.FindByCorreoAsync(correo);
+            if (existente != null && existente.Id != (dto.Id ?? 0L))
+            {
+                throw new InvalidOperationException($"El correo {correo} ya está registrado.");
             }
 
             if (dto.Rol == null || dto.Rol.Id == null)
@@ -33,8 +52,8 @@ namespace CompuAccesorios.Services
             var entity = new UsuarioEntity
             {
                 Id = dto.Id ?? 0L,
-                Nombre = dto.Nombre,
-                Correo = dto.Correo,
+                Nombre = nombre,
+                Correo = correo,
                 Password = dto.Password ?? string.Empty,
                 RolId = rol.Id,
                 Rol = rol,
@@ -65,6 +84,15 @@ namespace CompuAccesorios.Services
         {
             var lista = await _usuarioRepository.FindAllAsync();
             return lista.Select(MapearDto).ToList();
+        }
+
+        public async Task DesactivarAsync(long id)
+        {
+            var entity = await _usuarioRepository.FindByIdAsync(id)
+                ?? throw new KeyNotFoundException($"Usuario no encontrado con ID: {id}");
+
+            entity.Activo = false;
+            await _usuarioRepository.SaveAsync(entity);
         }
 
         public async Task<UsuarioDto> LoginAsync(string correo, string password)

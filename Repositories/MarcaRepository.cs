@@ -1,4 +1,4 @@
-﻿using CompuAccesorios.Data;
+using CompuAccesorios.Data;
 using CompuAccesorios.Models.Entities;
 using Microsoft.Data.SqlClient;
 using System.Data;
@@ -14,14 +14,24 @@ namespace CompuAccesorios.Repositories
             _conexion = conexion;
         }
 
+        public async Task<List<MarcaEntity>> FindAllAsync()
+        {
+            return await ListarPorProcedimientoAsync("LISTAR_MARCAS");
+        }
+
         public async Task<List<MarcaEntity>> FindByActivoTrueAsync()
+        {
+            return await ListarPorProcedimientoAsync("LISTAR_MARCAS_ACTIVAS");
+        }
+
+        private async Task<List<MarcaEntity>> ListarPorProcedimientoAsync(string procedimiento)
         {
             var marcas = new List<MarcaEntity>();
 
             using (SqlConnection ctx = _conexion.ObtenerConexion())
             {
                 await ctx.OpenAsync();
-                using (SqlCommand cmd = new SqlCommand("LISTAR_MARCAS_ACTIVAS", ctx))
+                using (SqlCommand cmd = new SqlCommand(procedimiento, ctx))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
 
@@ -29,12 +39,7 @@ namespace CompuAccesorios.Repositories
                     {
                         while (await reader.ReadAsync())
                         {
-                            marcas.Add(new MarcaEntity
-                            {
-                                Id = Convert.ToInt64(reader["Id"]),
-                                Nombre = Convert.ToString(reader["Nombre"]) ?? string.Empty,
-                                Activo = Convert.ToBoolean(reader["Activo"])
-                            });
+                            marcas.Add(MapearMarca(reader));
                         }
                     }
                 }
@@ -75,30 +80,68 @@ namespace CompuAccesorios.Repositories
             return existe;
         }
 
+        public async Task<MarcaEntity?> FindByNombreAsync(string nombre)
+        {
+            MarcaEntity? result = null;
+            using (SqlConnection ctx = _conexion.ObtenerConexion())
+            {
+                await ctx.OpenAsync();
+                using (SqlCommand cmd = new SqlCommand("OBTENER_MARCA_POR_NOMBRE", ctx))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@Nombre", nombre.Trim());
+                    using (SqlDataReader reader = await cmd.ExecuteReaderAsync())
+                    {
+                        if (await reader.ReadAsync())
+                        {
+                            result = MapearMarca(reader);
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+
         public async Task<MarcaEntity> SaveAsync(MarcaEntity marca)
         {
             using (SqlConnection ctx = _conexion.ObtenerConexion())
             {
                 await ctx.OpenAsync();
-                using (SqlCommand cmd = new SqlCommand("INSERTA_MARCA", ctx))
+
+                if (marca.Id == 0)
                 {
-                    cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.AddWithValue("@Nombre", marca.Nombre);
-                    cmd.Parameters.AddWithValue("@Activo", marca.Activo);
-
-                    SqlParameter idParam = new SqlParameter
+                    using (SqlCommand cmd = new SqlCommand("INSERTA_MARCA", ctx))
                     {
-                        Direction = ParameterDirection.Output,
-                        ParameterName = "@Id",
-                        SqlDbType = SqlDbType.BigInt
-                    };
-                    cmd.Parameters.Add(idParam);
+                        cmd.CommandType = CommandType.StoredProcedure;
+                        cmd.Parameters.AddWithValue("@Nombre", marca.Nombre);
+                        cmd.Parameters.AddWithValue("@Activo", marca.Activo);
 
-                    await cmd.ExecuteNonQueryAsync();
+                        SqlParameter idParam = new SqlParameter
+                        {
+                            Direction = ParameterDirection.Output,
+                            ParameterName = "@Id",
+                            SqlDbType = SqlDbType.BigInt
+                        };
+                        cmd.Parameters.Add(idParam);
 
-                    if (idParam.Value != null && idParam.Value != DBNull.Value)
+                        await cmd.ExecuteNonQueryAsync();
+
+                        if (idParam.Value != null && idParam.Value != DBNull.Value)
+                        {
+                            marca.Id = Convert.ToInt64(idParam.Value);
+                        }
+                    }
+                }
+                else
+                {
+                    using (SqlCommand cmd = new SqlCommand("ACTUALIZA_MARCA", ctx))
                     {
-                        marca.Id = Convert.ToInt64(idParam.Value);
+                        cmd.CommandType = CommandType.StoredProcedure;
+                        cmd.Parameters.AddWithValue("@Id", marca.Id);
+                        cmd.Parameters.AddWithValue("@Nombre", marca.Nombre);
+                        cmd.Parameters.AddWithValue("@Activo", marca.Activo);
+
+                        await cmd.ExecuteNonQueryAsync();
                     }
                 }
             }
@@ -120,17 +163,22 @@ namespace CompuAccesorios.Repositories
                     {
                         if (await reader.ReadAsync())
                         {
-                            result = new MarcaEntity
-                            {
-                                Id = Convert.ToInt64(reader["Id"]),
-                                Nombre = Convert.ToString(reader["Nombre"]) ?? string.Empty,
-                                Activo = Convert.ToBoolean(reader["Activo"])
-                            };
+                            result = MapearMarca(reader);
                         }
                     }
                 }
             }
             return result;
+        }
+
+        private static MarcaEntity MapearMarca(SqlDataReader reader)
+        {
+            return new MarcaEntity
+            {
+                Id = Convert.ToInt64(reader["Id"]),
+                Nombre = Convert.ToString(reader["Nombre"]) ?? string.Empty,
+                Activo = Convert.ToBoolean(reader["Activo"])
+            };
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using CompuAccesorios.Models.Dtos;
+using CompuAccesorios.Models.Dtos;
 
 namespace CompuAccesorios.Services
 {
@@ -8,6 +8,7 @@ namespace CompuAccesorios.Services
         Task<UsuarioDto> ObtenerPorIdAsync(long id);
         Task<UsuarioDto> ObtenerPorCorreoAsync(string correo);
         Task<List<UsuarioDto>> ListarTodosAsync();
+        Task DesactivarAsync(long id);
         Task<UsuarioDto> LoginAsync(string correo, string password);
     }
 }

@@ -2,6 +2,15 @@ USE CompuAccesoriosBD;
 GO
 
 --==============CATEGORIA==================
+CREATE PROCEDURE LISTAR_CATEGORIAS
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT id AS Id, nombre AS Nombre, activo AS Activo
+    FROM categoria;
+END
+GO
+
 CREATE PROCEDURE LISTAR_CATEGORIAS_ACTIVAS
 AS
 BEGIN
@@ -39,12 +48,35 @@ BEGIN
 END
 GO
 
+CREATE PROCEDURE ACTUALIZA_CATEGORIA
+    @Id BIGINT,
+    @Nombre VARCHAR(100),
+    @Activo BIT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE categoria
+    SET nombre = @Nombre,
+        activo = @Activo
+    WHERE id = @Id;
+END
+GO
+
 CREATE PROCEDURE OBTENER_CATEGORIA_POR_ID
     @Id BIGINT
 AS
 BEGIN
     SET NOCOUNT ON;
     SELECT id AS Id, nombre AS Nombre, activo AS Activo FROM categoria WHERE id = @Id;
+END
+GO
+
+CREATE PROCEDURE OBTENER_CATEGORIA_POR_NOMBRE
+    @Nombre VARCHAR(100)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT id AS Id, nombre AS Nombre, activo AS Activo FROM categoria WHERE nombre = @Nombre;
 END
 GO
 
@@ -219,6 +251,15 @@ END
 GO
 
 --==============MARCA==================
+CREATE PROCEDURE LISTAR_MARCAS
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT id AS Id, nombre AS Nombre, activo AS Activo
+    FROM marca;
+END
+GO
+
 CREATE PROCEDURE LISTAR_MARCAS_ACTIVAS
 AS
 BEGIN
@@ -226,6 +267,15 @@ BEGIN
     SELECT id AS Id, nombre AS Nombre, activo AS Activo 
     FROM marca 
     WHERE activo = 1;
+END
+GO
+
+CREATE PROCEDURE OBTENER_MARCA_POR_NOMBRE
+    @Nombre VARCHAR(100)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT id AS Id, nombre AS Nombre, activo AS Activo FROM marca WHERE nombre = @Nombre;
 END
 GO
 
@@ -253,6 +303,20 @@ BEGIN
     VALUES (@Nombre, @Activo);
 
     SET @Id = SCOPE_IDENTITY();
+END
+GO
+
+CREATE PROCEDURE ACTUALIZA_MARCA
+    @Id BIGINT,
+    @Nombre VARCHAR(100),
+    @Activo BIT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE marca
+    SET nombre = @Nombre,
+        activo = @Activo
+    WHERE id = @Id;
 END
 GO
 

@@ -1,4 +1,4 @@
-﻿using CompuAccesorios.Filters;
+using CompuAccesorios.Filters;
 using CompuAccesorios.Models.Dtos;
 using CompuAccesorios.Services;
 using Microsoft.AspNetCore.Http;
@@ -54,32 +54,83 @@ namespace CompuAccesorios.Controllers
         [RolAutorizado("ADMINISTRADOR")]
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Crear(string nombre, string correo, string password, long rolId)
+        public Task<IActionResult> Crear(string nombre, string correo, string password, long rolId)
+        {
+            return Guardar(null, nombre, correo, password, rolId, true);
+        }
+
+        [RolAutorizado("ADMINISTRADOR")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Guardar(long? id, string nombre, string correo, string? password, long rolId, bool activo = true)
         {
             string nombreLimpio = nombre?.Trim() ?? string.Empty;
             string correoLimpio = correo?.Trim().ToLower() ?? string.Empty;
+            bool esNuevo = !id.HasValue || id.Value <= 0;
 
-            if (string.IsNullOrWhiteSpace(nombreLimpio) || string.IsNullOrWhiteSpace(correoLimpio) || string.IsNullOrWhiteSpace(password))
+            if (string.IsNullOrWhiteSpace(nombreLimpio) || string.IsNullOrWhiteSpace(correoLimpio) || (esNuevo && string.IsNullOrWhiteSpace(password)))
             {
                 TempData["Error"] = "Todos los campos obligatorios deben estar completos.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (!string.IsNullOrWhiteSpace(password) && password.Length < 4)
+            {
+                TempData["Error"] = "La contraseña debe tener al menos 4 caracteres.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var usuarioSesionId = HttpContext.Session.GetInt32("UsuarioId");
+            if (!esNuevo && !activo && usuarioSesionId.HasValue && usuarioSesionId.Value == id!.Value)
+            {
+                TempData["Error"] = "No puedes desactivar tu propio usuario en sesión.";
                 return RedirectToAction(nameof(Index));
             }
 
             try
             {
                 var rol = await _rolService.ObtenerPorIdAsync(rolId);
-                var creado = await _usuarioService.GuardarAsync(new UsuarioDto
+                var guardado = await _usuarioService.GuardarAsync(new UsuarioDto
                 {
+                    Id = esNuevo ? null : id!.Value,
                     Nombre = nombreLimpio,
                     Correo = correoLimpio,
-                    Password = password,
+                    Password = string.IsNullOrWhiteSpace(password) ? null : password,
                     Rol = rol,
-                    Activo = true
+                    Activo = esNuevo ? true : activo
                 });
 
-                TempData["Exito"] = $"Usuario \"{creado.Nombre}\" creado con rol {rol.Nombre}.";
+                TempData["Exito"] = esNuevo
+                    ? $"Usuario \"{guardado.Nombre}\" creado con rol {rol.Nombre}."
+                    : $"Usuario \"{guardado.Nombre}\" actualizado.";
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException || ex is KeyNotFoundException)
+            {
+                TempData["Error"] = ex.Message;
+            }
+
+            return RedirectToAction(nameof(Index));
+        }
+
+        [RolAutorizado("ADMINISTRADOR")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Desactivar(long id)
+        {
+            var usuarioSesionId = HttpContext.Session.GetInt32("UsuarioId");
+            if (usuarioSesionId.HasValue && usuarioSesionId.Value == id)
+            {
+                TempData["Error"] = "No puedes desactivar tu propio usuario en sesión.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            try
+            {
+                var usuario = await _usuarioService.ObtenerPorIdAsync(id);
+                await _usuarioService.DesactivarAsync(id);
+                TempData["Exito"] = $"Usuario \"{usuario.Nombre}\" desactivado lógicamente.";
+            }
+            catch (KeyNotFoundException ex)
             {
                 TempData["Error"] = ex.Message;
             }

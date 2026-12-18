@@ -1,4 +1,4 @@
-﻿using CompuAccesorios.Data;
+using CompuAccesorios.Data;
 using CompuAccesorios.Models.Entities;
 using Microsoft.Data.SqlClient;
 using System.Data;
@@ -14,14 +14,24 @@ namespace CompuAccesorios.Repositories
             _conexion = conexion;
         }
 
+        public async Task<List<CategoriaEntity>> FindAllAsync()
+        {
+            return await ListarPorProcedimientoAsync("LISTAR_CATEGORIAS");
+        }
+
         public async Task<List<CategoriaEntity>> FindByActivoTrueAsync()
+        {
+            return await ListarPorProcedimientoAsync("LISTAR_CATEGORIAS_ACTIVAS");
+        }
+
+        private async Task<List<CategoriaEntity>> ListarPorProcedimientoAsync(string procedimiento)
         {
             var categorias = new List<CategoriaEntity>();
 
             using (SqlConnection ctx = _conexion.ObtenerConexion())
             {
                 await ctx.OpenAsync();
-                using (SqlCommand cmd = new SqlCommand("LISTAR_CATEGORIAS_ACTIVAS", ctx))
+                using (SqlCommand cmd = new SqlCommand(procedimiento, ctx))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
 
@@ -29,12 +39,7 @@ namespace CompuAccesorios.Repositories
                     {
                         while (await reader.ReadAsync())
                         {
-                            categorias.Add(new CategoriaEntity
-                            {
-                                Id = Convert.ToInt64(reader["Id"]),
-                                Nombre = Convert.ToString(reader["Nombre"]) ?? string.Empty,
-                                Activo = Convert.ToBoolean(reader["Activo"])
-                            });
+                            categorias.Add(MapearCategoria(reader));
                         }
                     }
                 }
@@ -75,30 +80,68 @@ namespace CompuAccesorios.Repositories
             return existe;
         }
 
+        public async Task<CategoriaEntity?> FindByNombreAsync(string nombre)
+        {
+            CategoriaEntity? result = null;
+            using (SqlConnection ctx = _conexion.ObtenerConexion())
+            {
+                await ctx.OpenAsync();
+                using (SqlCommand cmd = new SqlCommand("OBTENER_CATEGORIA_POR_NOMBRE", ctx))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@Nombre", nombre.Trim());
+                    using (SqlDataReader reader = await cmd.ExecuteReaderAsync())
+                    {
+                        if (await reader.ReadAsync())
+                        {
+                            result = MapearCategoria(reader);
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+
         public async Task<CategoriaEntity> SaveAsync(CategoriaEntity categoria)
         {
             using (SqlConnection ctx = _conexion.ObtenerConexion())
             {
                 await ctx.OpenAsync();
-                using (SqlCommand cmd = new SqlCommand("INSERTA_CATEGORIA", ctx))
+
+                if (categoria.Id == 0)
                 {
-                    cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.AddWithValue("@Nombre", categoria.Nombre);
-                    cmd.Parameters.AddWithValue("@Activo", categoria.Activo);
-
-                    SqlParameter idParam = new SqlParameter
+                    using (SqlCommand cmd = new SqlCommand("INSERTA_CATEGORIA", ctx))
                     {
-                        Direction = ParameterDirection.Output,
-                        ParameterName = "@Id",
-                        SqlDbType = SqlDbType.BigInt
-                    };
-                    cmd.Parameters.Add(idParam);
+                        cmd.CommandType = CommandType.StoredProcedure;
+                        cmd.Parameters.AddWithValue("@Nombre", categoria.Nombre);
+                        cmd.Parameters.AddWithValue("@Activo", categoria.Activo);
 
-                    await cmd.ExecuteNonQueryAsync();
+                        SqlParameter idParam = new SqlParameter
+                        {
+                            Direction = ParameterDirection.Output,
+                            ParameterName = "@Id",
+                            SqlDbType = SqlDbType.BigInt
+                        };
+                        cmd.Parameters.Add(idParam);
 
-                    if (idParam.Value != null && idParam.Value != DBNull.Value)
+                        await cmd.ExecuteNonQueryAsync();
+
+                        if (idParam.Value != null && idParam.Value != DBNull.Value)
+                        {
+                            categoria.Id = Convert.ToInt64(idParam.Value);
+                        }
+                    }
+                }
+                else
+                {
+                    using (SqlCommand cmd = new SqlCommand("ACTUALIZA_CATEGORIA", ctx))
                     {
-                        categoria.Id = Convert.ToInt64(idParam.Value);
+                        cmd.CommandType = CommandType.StoredProcedure;
+                        cmd.Parameters.AddWithValue("@Id", categoria.Id);
+                        cmd.Parameters.AddWithValue("@Nombre", categoria.Nombre);
+                        cmd.Parameters.AddWithValue("@Activo", categoria.Activo);
+
+                        await cmd.ExecuteNonQueryAsync();
                     }
                 }
             }
@@ -120,17 +163,22 @@ namespace CompuAccesorios.Repositories
                     {
                         if (await reader.ReadAsync())
                         {
-                            result = new CategoriaEntity
-                            {
-                                Id = Convert.ToInt64(reader["Id"]),
-                                Nombre = Convert.ToString(reader["Nombre"]) ?? string.Empty,
-                                Activo = Convert.ToBoolean(reader["Activo"])
-                            };
+                            result = MapearCategoria(reader);
                         }
                     }
                 }
             }
             return result;
+        }
+
+        private static CategoriaEntity MapearCategoria(SqlDataReader reader)
+        {
+            return new CategoriaEntity
+            {
+                Id = Convert.ToInt64(reader["Id"]),
+                Nombre = Convert.ToString(reader["Nombre"]) ?? string.Empty,
+                Activo = Convert.ToBoolean(reader["Activo"])
+            };
         }
     }
 }
